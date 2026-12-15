@@ -1,0 +1,70 @@
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+
+from pptx import Presentation
+
+from .model import DeckError, text_fields
+from .shapes import read_fields, split_name
+
+
+@dataclass(frozen=True)
+class Change:
+    slide_id: str
+    field: str
+    before: str
+    after: str
+    kind: str  # changed | added | removed | moved
+
+
+def _norm(text: str) -> str:
+    return text.replace("\r\n", "\n").replace("\v", "\n").strip()
+
+
+def _slide_id(slide, known):
+    names = [split_name(shape.name) for shape in slide.shapes]
+    counts = Counter(parts[0] for parts in names if parts and parts[0] in known)
+    return counts.most_common(1)[0][0] if counts else None
+
+
+def diff(pptx_path: Path, deck: dict) -> list:
+    """Compare an edited pptx with deck.yaml; report what to copy back into the source."""
+    try:
+        prs = Presentation(str(pptx_path))
+    except Exception as error:  # python-pptx raises several types for broken packages
+        raise DeckError(f"{pptx_path}: PPT 파일을 열 수 없습니다 ({error})") from error
+    specs = {spec["id"]: spec for spec in deck["slides"]}
+    changes, positions = [], {}
+
+    for number, slide in enumerate(prs.slides, start=1):
+        sid = _slide_id(slide, specs)
+        if sid is None:
+            text = "\n".join(shape.text_frame.text for shape in slide.shapes if shape.has_text_frame).strip()
+            changes.append(Change(f"slide{number}", "", "", text, "added"))
+            continue
+        positions[sid] = number
+        expected = {field: _norm(text) for field, text in text_fields(specs[sid])}
+        expected["notes"] = _norm(specs[sid].get("notes", ""))
+        actual = {field: _norm(text) for owner, field, text in read_fields(slide) if owner == sid}
+        actual["notes"] = _norm(slide.notes_slide.notes_text_frame.text) if slide.has_notes_slide else ""
+        for field in list(expected) + [field for field in actual if field not in expected]:
+            before, after = expected.get(field), actual.get(field)
+            if before is None:
+                changes.append(Change(sid, field, "", after, "added"))
+            elif after is None:
+                changes.append(Change(sid, field, before, "", "removed"))
+            elif before != after:
+                changes.append(Change(sid, field, before, after, "changed"))
+        for shape in slide.shapes:
+            if not split_name(shape.name) and shape.has_text_frame and shape.text_frame.text.strip():
+                changes.append(Change(sid, shape.name, "", _norm(shape.text_frame.text), "added"))
+
+    for spec in deck["slides"]:
+        if spec["id"] not in positions:
+            changes.append(Change(spec["id"], "", spec["title"], "", "removed"))
+    deck_position = {spec["id"]: index for index, spec in enumerate(deck["slides"], start=1)}
+    remaining = [spec["id"] for spec in deck["slides"] if spec["id"] in positions]
+    for expected_id, (sid, position) in zip(remaining, positions.items()):
+        if expected_id != sid:
+            changes.append(Change(sid, "order", str(deck_position[sid]), str(position), "moved"))
+    return changes
