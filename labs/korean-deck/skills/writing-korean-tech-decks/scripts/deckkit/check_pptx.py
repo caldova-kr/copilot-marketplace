@@ -4,7 +4,7 @@ from pathlib import Path
 
 from lxml import etree
 from pptx import Presentation
-from pptx.enum.shapes import MSO_SHAPE_TYPE
+from pptx.enum.shapes import MSO_SHAPE_TYPE, PP_PLACEHOLDER
 from pptx.enum.text import MSO_AUTO_SIZE
 from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 from pptx.oxml.ns import qn
@@ -215,15 +215,27 @@ def check(pptx_path: Path, deck=None) -> list:
                 if frame.auto_size == MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE:
                     add("warn", "autofit", slide_id, field, "자동 글자 축소가 켜져 있어 크기 규칙이 흐트러집니다.", "상자를 키우거나 문구 줄이기")
             if has_text and shape.has_text_frame:
-                placed.append((slide_id, field, box, shape.name))
-                if _overflows(shape.text_frame, width, height, prs.slide_height - top, body_size, add, slide_id, field):
+                frame = shape.text_frame
+                overflow, needed = _overflows(frame, width, height, prs.slide_height - top,
+                                              lambda paragraph: _inherited_size(shape, paragraph) or body_size,
+                                              add, slide_id, field)
+                if overflow:
                     add("error", "text-overflow", slide_id, field, "텍스트가 상자 높이를 넘칠 가능성이 높습니다.", "문구 줄이기 또는 슬라이드 나누기")
+                if frame.auto_size == MSO_AUTO_SIZE.SHAPE_TO_FIT_TEXT and needed > box[3]:
+                    box = (box[0], box[1], box[2], needed)  # the box grows to fit, so check overlap at that size
+                placed.append((slide_id, field, box, shape.name))
             if has_text and getattr(shape, "has_table", False) and shape.has_table:
                 placed.append((slide_id, field, box, shape.name))
                 table = shape.table
-                for row in table.rows:
-                    for column, cell in zip(table.columns, row.cells):
-                        if _overflows(cell.text_frame, column.width, row.height, row.height, body_size, add, slide_id, field):
+                widths, heights = [column.width for column in table.columns], [row.height for row in table.rows]
+                for row_index, row in enumerate(table.rows):
+                    for column_index, cell in enumerate(row.cells):
+                        if cell.is_spanned:
+                            continue
+                        cell_width = sum(widths[column_index:column_index + cell.span_width])
+                        cell_height = sum(heights[row_index:row_index + cell.span_height])
+                        if _overflows(cell.text_frame, cell_width, cell_height, cell_height, lambda _: body_size,
+                                      add, slide_id, field)[0]:
                             add("error", "text-overflow", slide_id, field, "표 셀 내용이 행 높이를 넘칩니다.", "셀 문구 줄이기 또는 표 나누기")
 
         for index, (slide_id, field, box, _) in enumerate(placed):
@@ -237,14 +249,53 @@ def check(pptx_path: Path, deck=None) -> list:
     return findings
 
 
-def _overflows(frame, width, height, room, body_size, add, slide_id, field) -> bool:
-    """Estimate wrapped text height; reports width overflow and orphan lines along the way."""
+def _style_size(container, level):
+    """Size (hundredths of a point) from a list style (a:lstStyle, p:titleStyle, ...) at a paragraph level."""
+    if container is None:
+        return None
+    level_props = container.find(qn(f"a:lvl{level + 1}pPr"))
+    props = level_props.find(qn("a:defRPr")) if level_props is not None else None
+    return int(props.get("sz")) if props is not None and props.get("sz") else None
+
+
+def _inherited_size(shape, paragraph):
+    """Font size a run without its own size gets: paragraph, text body, then placeholder layout and master styles."""
+    level = paragraph.level
+    props = paragraph._p.find(qn("a:pPr"))
+    props = props.find(qn("a:defRPr")) if props is not None else None
+    if props is not None and props.get("sz"):
+        return Pt(int(props.get("sz")) / 100)
+    chain = [shape]
+    if shape.is_placeholder:
+        try:
+            layout = shape._base_placeholder
+            chain += [layout, layout._base_placeholder if layout is not None else None]
+        except (AttributeError, KeyError):
+            pass
+    for source in chain:
+        body = getattr(source, "_element", None)
+        body = body.find(qn("p:txBody")) if body is not None else None
+        size = _style_size(body.find(qn("a:lstStyle")) if body is not None else None, level)
+        if size:
+            return Pt(size / 100)
+    if shape.is_placeholder:
+        kind = shape.placeholder_format.type
+        style = "p:titleStyle" if kind in (PP_PLACEHOLDER.TITLE, PP_PLACEHOLDER.CENTER_TITLE) else "p:bodyStyle"
+        styles = shape.part.slide_layout.slide_master._element.find(qn("p:txStyles"))
+        size = _style_size(styles.find(qn(style)) if styles is not None else None, level)
+        if size:
+            return Pt(size / 100)
+    return None
+
+
+def _overflows(frame, width, height, room, default_size, add, slide_id, field):
+    """Estimate wrapped text height and return (overflows, needed height); reports wide lines and orphans too."""
     available = width - frame.margin_left - frame.margin_right
     needed = frame.margin_top + frame.margin_bottom
     for paragraph in frame.paragraphs:
         # Field runs (slide numbers) are not in paragraph.runs, so read sizes from every rPr.
         sizes = [Pt(int(rpr.get("sz")) / 100) for rpr in paragraph._p.iter(qn("a:rPr")) if rpr.get("sz")]
-        size = max(sizes) if sizes else body_size
+        size = max(sizes) if sizes else default_size(paragraph)
         text = paragraph.text
         if frame.word_wrap is False:
             lines = re.split(r"[\v\n]", text)
@@ -259,4 +310,4 @@ def _overflows(frame, width, height, room, body_size, add, slide_id, field) -> b
         line_height = spacing if isinstance(spacing, Length) else size * LINE_SPACING * (spacing or 1.0)
         needed += len(lines) * line_height + (paragraph.space_before or 0) + (paragraph.space_after or 0)
     limit = room if frame.auto_size == MSO_AUTO_SIZE.SHAPE_TO_FIT_TEXT else height
-    return needed > limit * 1.08
+    return needed > limit * 1.08, needed

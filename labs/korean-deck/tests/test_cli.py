@@ -40,6 +40,16 @@ class CliTest(DeckCase):
         self.assertEqual(self.run_cli("new", folder)[0], 2)
         self.assertEqual(deck.read_bytes(), original)
 
+    @unittest.skipIf(os.name == "nt", "심볼릭 링크 생성 권한이 없는 Windows가 많습니다.")
+    def test_new_refuses_symlinked_target(self):
+        folder = self.dir / "링크 폴더"
+        folder.mkdir()
+        outside = self.dir / "outside.yaml"
+        (folder / "deck.yaml").symlink_to(outside)
+        code, _, _ = self.run_cli("new", folder)
+        self.assertEqual(code, 2)
+        self.assertFalse(outside.exists())
+
     def test_korean_output_on_legacy_console_and_exit_codes(self):
         deck = self.write(base_deck(points("s01", "왜 Container Apps인가?")))
         code, out, err = self.run_cli("check", deck, encoding="cp1252")

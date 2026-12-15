@@ -61,7 +61,8 @@ def validate_skill(folder: Path, require_evals=False):
         raise ValueError(f"{path}: name에 예약어(anthropic, claude)를 쓸 수 없습니다.")
     if len(description) > 1024:
         raise ValueError(f"{path}: description은 1024자 이하여야 합니다.")
-    if re.search(r"</?[A-Za-z][\w:.-]*(?:\s[^<>]*)?/?>", name + description):
+    # XML names start with a letter or underscore (Unicode included); "1 < 2 > 0" is not a tag.
+    if re.search(r"</?[^\W\d][\w:.-]*(?:\s[^<>]*)?/?>", name + description):
         raise ValueError(f"{path}: name과 description에 XML 태그를 쓸 수 없습니다.")
     if "compatibility" in fields and (not isinstance(fields["compatibility"], str)
                                       or not 0 < len(fields["compatibility"]) <= 500):

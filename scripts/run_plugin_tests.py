@@ -36,7 +36,9 @@ def main() -> int:
             steps.append([sys.executable, "-m", "pip", "install", "-r", "requirements.txt"])
         steps.append([sys.executable, "-m", "unittest", "discover", "-s", "tests"])
         if args.samples and (folder / "tests" / "samples.py").is_file():
-            steps.append([sys.executable, "tests/samples.py", str((args.samples / folder.name).resolve())])
+            # labs/foo and plugins/foo get separate folders.
+            steps.append([sys.executable, "tests/samples.py",
+                          str((args.samples / folder.parent.name / folder.name).resolve())])
         if not all(run(step, folder) for step in steps):
             failed.append(folder.name)
     if failed:

@@ -80,13 +80,14 @@ class MarketplaceTest(unittest.TestCase):
     def test_rejects_agent_skills_spec_violations(self):
         cases = {
             "xml": ("hello", 'description: "<b>Greets</b>"\n'),
+            "xml-underscore": ("hello", 'description: "<_internal>Greets</_internal>"\n'),
             "reserved": ("claude-helper", ""),
             "compatibility": ("hello", f"compatibility: {'x' * 501}\n"),
             "metadata": ("hello", "metadata:\n  version: 1\n"),
         }
         for label, (name, extra) in cases.items():
             folder = self.write_skill(self.plugin, name, extra)
-            if label == "xml":
+            if label.startswith("xml"):
                 text = (folder / "SKILL.md").read_text(encoding="utf-8")
                 (folder / "SKILL.md").write_text(text.replace("description: Greets the user. Use when testing.\n", ""),
                                                  encoding="utf-8")

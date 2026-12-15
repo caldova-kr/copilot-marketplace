@@ -2,6 +2,7 @@ import unittest
 
 from pptx import Presentation
 from pptx.dml.color import RGBColor
+from pptx.enum.text import MSO_AUTO_SIZE
 from pptx.util import Inches, Pt
 
 from helpers import DeckCase, all_kinds_deck
@@ -33,9 +34,22 @@ class PptxCheckTest(DeckCase):
         def overlap(prs):
             shape(prs.slides[2], "pts:items.1").top = shape(prs.slides[2], "pts:items.0.term").top
 
+        def title_run(prs):
+            return shape(prs.slides[2], "pts:title").text_frame.paragraphs[0].runs[0]
+
+        def refont(prs):
+            title_run(prs).font.name = "Arial"
+
+        def resize(prs):
+            title_run(prs).font.size = Pt(13)
+
         def recolor(prs):
-            run = shape(prs.slides[2], "pts:title").text_frame.paragraphs[0].runs[0]
-            run.font.name, run.font.size, run.font.color.rgb = "Arial", Pt(13), RGBColor(0xFF, 0x00, 0x00)
+            title_run(prs).font.color.rgb = RGBColor(0xFF, 0x00, 0x00)
+
+        def grow_into_next(prs):
+            box = shape(prs.slides[2], "pts:items.0.text")
+            box.text_frame.auto_size = MSO_AUTO_SIZE.SHAPE_TO_FIT_TEXT
+            box.text_frame.paragraphs[0].runs[0].text = "KEDA 기반 " * 30
 
         def move_group_off_slide(prs):
             slide = prs.slides[3]
@@ -66,10 +80,11 @@ class PptxCheckTest(DeckCase):
                  (rotate_off_slide, "error", "off-slide"), (double_spacing, "error", "text-overflow"), (theme_fill, "warn", "fill-contract"),
                  (tall_cell, "error", "text-overflow"),
                  (stretch_image, "error", "image-distorted"), (overlap, "error", "overlap"),
-                 (recolor, "warn", "font-contract")]
+                 (refont, "warn", "font-contract"), (resize, "warn", "size-contract"),
+                 (recolor, "warn", "color-contract"), (grow_into_next, "error", "overlap")]
         self.assertEqual([f for f in check_pptx.check(out, deck) if f.level == "error"], [])
         for change, level, rule in cases:
-            with self.subTest(rule):
+            with self.subTest(change.__name__):
                 prs = Presentation(str(out))
                 change(prs)
                 edited = self.dir / "편집본.pptx"
@@ -78,6 +93,23 @@ class PptxCheckTest(DeckCase):
                 self.assertIn((level, rule), {(f.level, f.rule) for f in found})
                 if level == "warn":
                     self.assertEqual([f for f in found if f.level == "error"], [])
+
+    def test_inherited_sizes_and_merged_cells(self):
+        prs = Presentation()
+        title_slide = prs.slides.add_slide(prs.slide_layouts[5])
+        # No run size: the 44pt master title style applies, so three lines no longer fit the title box.
+        title_slide.shapes.title.text = "가" * 40
+        table_slide = prs.slides.add_slide(prs.slide_layouts[6])
+        table = table_slide.shapes.add_table(2, 3, Inches(0.5), Inches(1), Inches(9), Inches(0.8)).table
+        table.cell(0, 0).merge(table.cell(0, 2))
+        table.cell(0, 0).text = "세 열을 합친 머리글은 한 줄에 들어갑니다"
+        for column in range(3):
+            table.cell(1, column).text = "값"
+        path = self.dir / "상속.pptx"
+        prs.save(str(path))
+        found = {(f.rule, f.slide_id) for f in check_pptx.check(path, None) if f.level == "error"}
+        self.assertIn(("text-overflow", "slide1"), found)
+        self.assertNotIn(("text-overflow", "slide2"), found)
 
     def test_leftover_placeholders_in_any_deck(self):
         prs = Presentation()

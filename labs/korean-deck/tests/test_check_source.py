@@ -18,6 +18,10 @@ class SourceCheckTest(DeckCase):
         self.assertEqual({f for f in found if f[0] == "error"}, set())
         self.assertLessEqual({("warn", "title-sentence", "s01"), ("warn", "markdown", "s01"),
                               ("warn", "meta-audience", "s01"), ("warn", "notes-progress", "s01")}, found)
+        predicates = self.findings(base_deck(points("s01", "성능이 좋다"), points("s02", "Container Apps가 빠르다"),
+                                             points("s03", "AWS 람다 비교")))
+        self.assertLessEqual({("warn", "title-sentence", "s01"), ("warn", "title-sentence", "s02")}, predicates)
+        self.assertNotIn(("warn", "title-sentence", "s03"), predicates)
         negated = self.findings(base_deck(points("s01", "비공식 기준", ["unofficial reference 목록"])))
         self.assertNotIn("meta-official", {rule for _, rule, _ in negated})
 
@@ -61,8 +65,10 @@ class SourceCheckTest(DeckCase):
         (self.dir / "bad-scope.yaml").write_text("rules:\n  - {id: x, pattern: x, scope: 1}\n", encoding="utf-8")
         (self.dir / "shadow.yaml").write_text("rules:\n  - {id: internal-source, pattern: foo, level: warn}\n", encoding="utf-8")
         (self.dir / "bad-glossary.yaml").write_text("glossary: [Kubernetes]\n", encoding="utf-8")
+        (self.dir / "bad-pattern.yaml").write_text("rules:\n  - {id: x, pattern: [foo, bar]}\n", encoding="utf-8")
         (self.dir / "bad-terms.yaml").write_text("term_sets: [Kubernetes]\n", encoding="utf-8")
-        for style in (["missing.yaml"], ["bad-scope.yaml"], ["shadow.yaml"], ["bad-glossary.yaml"], ["bad-terms.yaml"]):
+        for style in (["missing.yaml"], ["bad-scope.yaml"], ["shadow.yaml"], ["bad-glossary.yaml"], ["bad-terms.yaml"],
+                      ["bad-pattern.yaml"]):
             with self.subTest(style=style), self.assertRaises(model.DeckError):
                 path = self.write(base_deck(style=style))
                 rules.load_rules(path, model.load_deck(path))

@@ -54,7 +54,7 @@ foreach (var file in files)
         }
     }
     catch (Exception error) when (error is OpenXmlPackageException or InvalidDataException or IOException or NotSupportedException
-                                   or UnauthorizedAccessException)
+                                   or UnauthorizedAccessException or System.Xml.XmlException)
     {
         failed++;
         Console.WriteLine($"FAIL {file}: {error.Message}");

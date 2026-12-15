@@ -38,7 +38,7 @@
 
 | 필드 | 규칙 |
 | --- | --- |
-| `name` | 1~64자, 영문 소문자·숫자·하이픈, 폴더명과 동일, `anthropic`·`claude` 사용 불가. 동명사형 권장(`writing-release-notes`, `reviewing-terraform`) |
+| `name` | 1~64자, 영문 소문자·숫자·하이픈(하이픈으로 시작·끝나거나 연속 사용 불가), 폴더명과 동일, `anthropic`·`claude` 사용 불가. 동명사형 권장(`writing-release-notes`, `reviewing-terraform`) |
 | `description` | 1024자 이하, XML 태그 금지, **3인칭으로 무엇을 하는지 + 언제 쓰는지**. 사용자가 실제로 쓸 한국어 표현도 넣습니다. |
 | `compatibility` | 필요한 런타임·도구가 있을 때만 작성합니다(예: `Requires Python 3.9+`). 500자 이하. |
 | `license`, `metadata` | 선택 사항입니다. `metadata`는 문자열 키와 문자열 값만 씁니다. |

@@ -39,7 +39,11 @@ def is_sentence(text: str) -> bool:
         return False
     end, prev = word[-1], word[-2]
     if end == "다":
-        return prev in "니이있없었았였했겠는하" or _final_consonant(prev) == 4
+        if prev in "니이있없었았였했겠는하" or _final_consonant(prev) == 4:
+            return True
+        # "성능이 좋다": a subject or object particle before a -다 word makes it a predicate, not a noun like 람다.
+        words = core.split()
+        return len(words) >= 2 and words[-2][-1] in "이가은는을를도"
     if end == "요":
         return prev in "해돼에예어아워세지네군나가까죠"
     if end == "까":

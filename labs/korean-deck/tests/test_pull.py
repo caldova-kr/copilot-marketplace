@@ -68,10 +68,10 @@ class PullTest(DeckCase):
         edited = self.dir / "그룹.pptx"
         prs.save(str(edited))
         changes = [(c.kind, c.slide_id, c.field, c.before, c.after) for c in pull.diff(edited, deck)]
-        self.assertEqual(changes[0], ("changed", "pts", "section", "개요", "소개"))
-        self.assertIn(("removed", "crd", "section", "개요", ""), changes)
-        self.assertEqual([(kind, sid, after) for kind, sid, _, _, after in changes if kind == "added"],
-                         [("added", "crd", "추가 표\t새 내용")])
+        table_name = next(field for kind, _, field, _, _ in changes if kind == "added")
+        self.assertCountEqual(changes, [("changed", "pts", "section", "개요", "소개"),
+                                        ("removed", "crd", "section", "개요", ""),
+                                        ("added", "crd", table_name, "", "추가 표\t새 내용")])
 
 
 if __name__ == "__main__":

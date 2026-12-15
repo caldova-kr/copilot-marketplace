@@ -90,8 +90,10 @@ def load_rules(deck_path: Path, deck: dict) -> dict:
         scope = [scope] if isinstance(scope, str) else scope
         if not isinstance(scope, list) or not scope or any(item not in SCOPES for item in scope):
             raise DeckError(f"규칙 {rule_id}: scope는 {', '.join(SCOPES)} 중에서 고릅니다.")
+        if not isinstance(rule["pattern"], str):
+            raise DeckError(f"규칙 {rule_id}: pattern은 정규식 문자열이어야 합니다.")
         try:
-            compiled = re.compile(str(rule["pattern"]), re.IGNORECASE if rule.get("ignore_case") else 0)
+            compiled = re.compile(rule["pattern"], re.IGNORECASE if rule.get("ignore_case") else 0)
         except re.error as error:
             raise DeckError(f"규칙 {rule_id}: 정규식 오류 - {error}") from error
         patterns.append({**rule, "id": rule_id, "level": level, "scope": scope, "regex": compiled})

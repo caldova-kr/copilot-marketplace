@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """deck.yaml 원고로 한국어 PPT를 만들고 검사한다: new / build / check / pull / render."""
 import argparse
+import os
 import shutil
 import subprocess
 import sys
@@ -32,11 +33,16 @@ def load(path):
 def cmd_new(args) -> int:
     folder = Path(args.folder)
     target = folder / "deck.yaml"
-    if target.exists():
+    (folder / "assets").mkdir(parents=True, exist_ok=True)
+    # Create the file atomically and never through a symlink, so an existing or linked deck.yaml is left alone.
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    try:
+        handle = os.open(target, flags, 0o644)
+    except FileExistsError:
         print(f"{target}: 이미 있어 덮어쓰지 않습니다.", file=sys.stderr)
         return 2
-    (folder / "assets").mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(EXAMPLE, target)
+    with os.fdopen(handle, "wb") as out:
+        out.write(EXAMPLE.read_bytes())
     print(f"예시 원고를 만들었습니다: {target}")
     return 0
 
