@@ -9,6 +9,8 @@ SCOPES = ("title", "body", "notes", "all")
 CHECKS = {
     "title-sentence": "error",
     "title-tail": "error",
+    "title-length": "warn",
+    "section-thin": "warn",
     "body-sentence": "error",
     "subtitle": "error",
     "markdown": "error",

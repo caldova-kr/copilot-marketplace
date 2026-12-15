@@ -8,7 +8,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPTS = ROOT / "skills" / "korean-tech-deck" / "scripts"
+SCRIPTS = ROOT / "skills" / "writing-korean-tech-decks" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
 

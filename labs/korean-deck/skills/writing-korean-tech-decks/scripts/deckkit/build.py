@@ -1,3 +1,4 @@
+import uuid
 from pathlib import Path
 
 from pptx import Presentation
@@ -9,7 +10,7 @@ from pptx.parts.image import Image
 from pptx.util import Emu, Inches, Pt
 
 from .model import DeckError
-from .theme import resolve
+from .theme import TINTS, resolve
 
 TITLE_TYPES = (PP_PLACEHOLDER.TITLE, PP_PLACEHOLDER.CENTER_TITLE)
 GAP = Inches(0.3)
@@ -44,9 +45,9 @@ class Painter:
         self.title_layout = _layout(prs, ["Title Only"], titled[0] if titled else self.blank) if templated else self.blank
 
     # -- text primitives -------------------------------------------------
-    def style(self, run, role="body", size="body", color="text", bold=False):
+    def style(self, run, size="body", color="text", bold=False):
         font = run.font
-        font.name = self.theme["fonts"][role]
+        font.name = self.theme["font"]
         font.size = Pt(self.theme["sizes"][size])
         font.bold = bold
         font.color.rgb = RGBColor.from_string(self.theme["colors"][color])
@@ -57,7 +58,7 @@ class Painter:
             rpr.find(qn("a:latin")).addnext(ea)
         ea.set("typeface", font.name)
 
-    def fill_frame(self, frame, text, role="body", size="body", color="text", bold=False, align=None):
+    def fill_frame(self, frame, text, size="body", color="text", bold=False, align=None):
         frame.word_wrap = True
         frame.auto_size = MSO_AUTO_SIZE.NONE
         frame.margin_left = frame.margin_right = Inches(0.06)
@@ -67,9 +68,10 @@ class Painter:
             paragraph = frame.paragraphs[0] if index == 0 else frame.add_paragraph()
             if align is not None:
                 paragraph.alignment = align
-            run = paragraph.add_run()
-            run.text = line
-            self.style(run, role, size, color, bold)
+            if line:
+                run = paragraph.add_run()
+                run.text = line
+                self.style(run, size, color, bold)
 
     def text(self, slide, name, box, text, anchor=MSO_ANCHOR.TOP, **style):
         left, top, width, height = box
@@ -79,11 +81,18 @@ class Painter:
         shape.text_frame.vertical_anchor = anchor
         return shape
 
+    def tint(self, fill, key):
+        color, opacity = TINTS.get(key, (key, 100))
+        fill.solid()
+        fill.fore_color.rgb = RGBColor.from_string(self.theme["colors"][color])
+        if opacity < 100:
+            rgb = fill._xPr.find(qn("a:solidFill")).find(qn("a:srgbClr"))
+            rgb.append(rgb.makeelement(qn("a:alpha"), {"val": str(opacity * 1000)}))
+
     def rect(self, slide, name, box, fill, kind=MSO_SHAPE.RECTANGLE):
         shape = slide.shapes.add_shape(kind, *box)
         shape.name = name
-        shape.fill.solid()
-        shape.fill.fore_color.rgb = RGBColor.from_string(fill)
+        self.tint(shape.fill, fill)
         shape.line.fill.background()
         shape.shadow.inherit = False
         return shape
@@ -105,12 +114,12 @@ class Painter:
         title = next((ph for ph in slide.placeholders if ph.placeholder_format.type in TITLE_TYPES), None)
         if title is not None:
             title.name = f"{sid}:title"
-            self.fill_frame(title.text_frame, spec["title"], "heading", "title", "text", True)
+            self.fill_frame(title.text_frame, spec["title"], "title", "text", True)
             title_top, title_bottom = title.top, title.top + title.height
         else:
             title_top, title_bottom = Inches(0.8), Inches(1.6)
             self.text(slide, f"{sid}:title", (left, title_top, width, title_bottom - title_top), spec["title"],
-                      MSO_ANCHOR.MIDDLE, role="heading", size="title", bold=True)
+                      MSO_ANCHOR.MIDDLE, size="title", bold=True)
         if spec.get("section") and title_top >= Inches(0.45):
             self.text(slide, f"{sid}:_section", (left, title_top - Inches(0.4), width, Inches(0.35)), spec["section"],
                       MSO_ANCHOR.BOTTOM, size="caption", color="accent", bold=True)
@@ -118,32 +127,46 @@ class Painter:
         bottom = self.height - Inches(0.85)
         return left, top, width, max(bottom - top, Inches(1))
 
-    def footer(self, slide, spec):
-        sources = [self.deck["sources"][key] for key in spec.get("sources", []) if key in self.deck["sources"]]
-        if not sources:
-            return
-        box = (self.margin, self.height - Inches(0.7), self.width - 2 * self.margin, Inches(0.4))
-        shape = self.text(slide, f"{spec['id']}:_sources", box, "", MSO_ANCHOR.BOTTOM, size="caption", color="muted")
-        paragraph = shape.text_frame.paragraphs[0]
-        paragraph.runs[0]._r.getparent().remove(paragraph.runs[0]._r)
-        for index, source in enumerate(sources):
-            pieces = [("  ·  ", None)] if index else []
-            pieces.append((str(source["title"]), None))
-            if source.get("url"):
-                pieces.append((" " + str(source["url"]), str(source["url"])))
-            for text, url in pieces:
+    def page_number(self, slide, sid):
+        box = (self.width - self.margin - Inches(1.2), self.height - Inches(0.6), Inches(1.2), Inches(0.35))
+        shape = self.text(slide, f"{sid}:_page", box, "‹#›", MSO_ANCHOR.BOTTOM, size="caption", color="muted",
+                          align=PP_ALIGN.RIGHT)
+        run = shape.text_frame.paragraphs[0].runs[0]._r
+        field = run.makeelement(qn("a:fld"), {"id": "{%s}" % str(uuid.uuid4()).upper(), "type": "slidenum"})
+        for child in list(run):
+            field.append(child)
+        run.addprevious(field)
+        run.getparent().remove(run)
+
+    def add_references(self):
+        used = []
+        for spec in self.deck["slides"]:
+            used += [key for key in spec.get("sources", []) if key in self.deck["sources"] and key not in used]
+        for start in range(0, len(used), 8):
+            slide = self.new_slide(self.title_layout)
+            box = self.header(slide, {"id": "_references", "title": "참고 문서"})
+            frame = self.text(slide, "_references:list", box, "").text_frame
+            for number, key in enumerate(used[start:start + 8], start=start + 1):
+                source = self.deck["sources"][key]
+                paragraph = frame.paragraphs[0] if number == start + 1 else frame.add_paragraph()
+                paragraph.space_after = Pt(8)
                 run = paragraph.add_run()
-                run.text = text
-                self.style(run, size="caption", color="muted")
-                if url:
-                    run.hyperlink.address = url
+                run.text = f"{number}. {source['title']}"
+                self.style(run)
+                if source.get("url"):
+                    link = paragraph.add_run()
+                    link.text = f"  {source['url']}"
+                    self.style(link, size="caption", color="muted")
+            self.page_number(slide, "_references")
+            self.drop_unused_placeholders(slide)
 
     # -- kinds --------------------------------------------------------------
     def add(self, spec):
         kind = spec["kind"]
         slide = self.new_slide(self.cover_layout if kind == "cover" else self.title_layout)
         getattr(self, f"kind_{kind}")(slide, spec)
-        self.footer(slide, spec)
+        if kind != "cover":
+            self.page_number(slide, spec["id"])
         if spec.get("notes"):
             self.fill_notes(slide, spec["notes"])
         self.drop_unused_placeholders(slide)
@@ -157,12 +180,12 @@ class Painter:
         subtitle = next((ph for ph in slide.placeholders if ph.placeholder_format.type == PP_PLACEHOLDER.SUBTITLE), None)
         left, width = Inches(1.1), self.width - Inches(2.2)
         if title is None:
-            self.rect(slide, f"{sid}:_accent", (0, 0, Inches(0.28), self.height), self.theme["colors"]["accent"])
+            self.rect(slide, f"{sid}:_accent", (0, 0, Inches(0.28), self.height), "accent")
             title = self.text(slide, f"{sid}:title", (left, Inches(2.4), width, Inches(1.4)), spec["title"],
-                              MSO_ANCHOR.BOTTOM, role="heading", size="title", bold=True)
+                              MSO_ANCHOR.BOTTOM, size="title", bold=True)
         else:
             title.name = f"{sid}:title"
-            self.fill_frame(title.text_frame, spec["title"], "heading", "title", "text", True)
+            self.fill_frame(title.text_frame, spec["title"], "title", "text", True)
         if spec.get("subtitle"):
             if subtitle is not None:
                 subtitle.name = f"{sid}:subtitle"
@@ -177,9 +200,9 @@ class Painter:
         if title is not None:
             self.header(slide, spec)
             return
-        self.rect(slide, f"{sid}:_accent", (self.margin, Inches(3.1), Inches(0.12), Inches(1.0)), self.theme["colors"]["accent"])
+        self.rect(slide, f"{sid}:_accent", (self.margin, Inches(3.1), Inches(0.12), Inches(1.0)), "accent")
         self.text(slide, f"{sid}:title", (self.margin + Inches(0.35), Inches(3.1), self.width - 3 * self.margin, Inches(1.0)),
-                  spec["title"], MSO_ANCHOR.MIDDLE, role="heading", size="title", bold=True)
+                  spec["title"], MSO_ANCHOR.MIDDLE, size="title", bold=True)
 
     def items_column(self, slide, sid, prefix, items, box, color="text"):
         left, top, width, height = box
@@ -187,7 +210,7 @@ class Painter:
         for index, item in enumerate(items):
             y = top + row * index
             self.rect(slide, f"{sid}:_mark.{prefix}{index}", (left, y + Inches(0.17), Inches(0.09), Inches(0.09)),
-                      self.theme["colors"]["accent"])
+                      "accent")
             self.text(slide, f"{sid}:{prefix}{index}", (left + Inches(0.2), y, width - Inches(0.2), row), item, color=color)
 
     def kind_points(self, slide, spec):
@@ -199,7 +222,7 @@ class Painter:
         for index, item in enumerate(items):
             y = top + row * index
             self.rect(slide, f"{sid}:_mark.{index}", (left, y + Inches(0.17), Inches(0.09), Inches(0.09)),
-                      self.theme["colors"]["accent"])
+                      "accent")
             if isinstance(item, dict):
                 self.text(slide, f"{sid}:items.{index}.term", (left + Inches(0.2), y, term_width, row), item["term"], bold=True)
                 if item.get("text"):
@@ -218,10 +241,10 @@ class Painter:
         pad = Inches(0.2)
         for index, card in enumerate(cards):
             x = left + (card_width + GAP) * index
-            self.rect(slide, f"{sid}:_card.{index}", (x, top, card_width, card_height), self.theme["fills"]["surface"])
+            self.rect(slide, f"{sid}:_card.{index}", (x, top, card_width, card_height), "surface")
             inner = card_width - 2 * pad
             self.text(slide, f"{sid}:cards.{index}.title", (x + pad, top + pad, inner, Inches(0.5)), card["title"],
-                      role="heading", size="heading", bold=True)
+                      size="body", bold=True)
             y = top + pad + Inches(0.6)
             if card.get("text"):
                 self.text(slide, f"{sid}:cards.{index}.text", (x + pad, y, inner, Inches(0.8)), card["text"], color="muted")
@@ -236,9 +259,9 @@ class Painter:
         column_width = Emu(int((width - GAP) / 2))
         for index, column in enumerate(spec["columns"]):
             x = left + (column_width + GAP) * index
-            self.rect(slide, f"{sid}:_band.{index}", (x, top, column_width, Inches(0.06)), self.theme["colors"]["accent"])
+            self.rect(slide, f"{sid}:_band.{index}", (x, top, column_width, Inches(0.06)), "accent")
             self.text(slide, f"{sid}:columns.{index}.title", (x, top + Inches(0.15), column_width, Inches(0.55)),
-                      column["title"], role="heading", size="heading", bold=True)
+                      column["title"], size="body", bold=True)
             self.items_column(slide, sid, f"columns.{index}.items.", column["items"],
                               (x, top + Inches(0.85), column_width, height - Inches(0.85)))
 
@@ -251,19 +274,18 @@ class Painter:
         circle = Inches(0.55)
         for index, step in enumerate(steps):
             x = left + (step_width + arrow) * index
-            badge = self.rect(slide, f"{sid}:_steps.{index}.no", (x, top, circle, circle),
-                              self.theme["colors"]["accent"], MSO_SHAPE.OVAL)
-            self.fill_frame(badge.text_frame, str(index + 1), size="heading", color="inverse", bold=True, align=PP_ALIGN.CENTER)
+            badge = self.rect(slide, f"{sid}:_steps.{index}.no", (x, top, circle, circle), "soft", MSO_SHAPE.OVAL)
+            self.fill_frame(badge.text_frame, str(index + 1), color="accent", bold=True, align=PP_ALIGN.CENTER)
             badge.text_frame.vertical_anchor = MSO_ANCHOR.MIDDLE
             self.text(slide, f"{sid}:steps.{index}.title", (x, top + circle + Inches(0.15), step_width, Inches(0.5)),
-                      step["title"], role="heading", size="heading", bold=True)
+                      step["title"], size="body", bold=True)
             if step.get("text"):
                 self.text(slide, f"{sid}:steps.{index}.text", (x, top + circle + Inches(0.7), step_width, Inches(1.2)),
                           step["text"], color="muted")
             if index < len(steps) - 1:
                 self.rect(slide, f"{sid}:_arrow.{index}",
                           (x + step_width + Inches(0.07), top + Inches(0.14), arrow - Inches(0.14), Inches(0.27)),
-                          self.theme["colors"]["muted"], MSO_SHAPE.RIGHT_ARROW)
+                          "solid", MSO_SHAPE.RIGHT_ARROW)
 
     def side_items(self, slide, spec, box):
         left, top, width, height = box
@@ -306,13 +328,13 @@ class Painter:
             values = table_spec["header"] if row_index == 0 else table_spec["rows"][row_index - 1]
             for column, value in enumerate(values):
                 cell = table.cell(row_index, column)
-                cell.fill.solid()
                 header = row_index == 0
-                cell.fill.fore_color.rgb = RGBColor.from_string(
-                    self.theme["colors"]["accent"] if header else
-                    (self.theme["fills"]["surface"] if row_index % 2 == 0 else self.theme["colors"]["inverse"]))
+                if header or row_index % 2 == 0:
+                    self.tint(cell.fill, "soft" if header else "surface")
+                else:
+                    cell.fill.background()
                 cell.vertical_anchor = MSO_ANCHOR.MIDDLE
-                self.fill_frame(cell.text_frame, value, color="inverse" if header else "text", bold=header)
+                self.fill_frame(cell.text_frame, value, bold=header)
 
     def kind_code(self, slide, spec):
         sid = spec["id"]
@@ -321,9 +343,8 @@ class Painter:
         size = "body" if lines <= 12 else "caption"
         line_height = Pt(self.theme["sizes"][size] * 1.25)
         box_height = min(height, line_height * lines + Inches(0.4))
-        shape = self.text(slide, f"{sid}:code", (left, top, width, box_height), spec["code"], role="code", size=size)
-        shape.fill.solid()
-        shape.fill.fore_color.rgb = RGBColor.from_string(self.theme["fills"]["surface"])
+        shape = self.text(slide, f"{sid}:code", (left, top, width, box_height), spec["code"], size=size)
+        self.tint(shape.fill, "surface")
         frame = shape.text_frame
         frame.word_wrap = False
         frame.margin_left = frame.margin_right = frame.margin_top = frame.margin_bottom = Inches(0.2)
@@ -345,6 +366,7 @@ def build(deck: dict, deck_path: Path, out_path: Path) -> Path:
     painter = Painter(prs, theme, base, deck, bool(template))
     for spec in deck["slides"]:
         painter.add(spec)
+    painter.add_references()
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     try:

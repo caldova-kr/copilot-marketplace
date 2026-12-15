@@ -15,6 +15,7 @@ PROMPT = re.compile(r"click to (add|edit)|텍스트를 입력|제목을 입력|�
 TOLERANCE = Pt(1)
 MIN_OVERLAP = Inches(0.05)
 LINE_SPACING = 1.2
+A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 
 
 def _em(char: str) -> float:
@@ -86,7 +87,7 @@ def check(pptx_path: Path, deck=None) -> list:
     if deck is not None:
         theme = resolve(deck, prs if deck.get("template") else None)
         contract = {
-            "fonts": set(theme["fonts"].values()),
+            "fonts": {theme["font"]},
             "sizes": {Pt(size) for size in theme["sizes"].values()},
             "colors": set(theme["colors"].values()),
         }
@@ -123,6 +124,12 @@ def check(pptx_path: Path, deck=None) -> list:
                     add("error", "image-distorted", slide_id, field, "이미지 가로세로 비율이 원본과 다릅니다.", "원본 비율로 다시 넣기")
                 placed.append((slide_id, field, shape))
 
+            if contract:
+                for node in shape._element.iter(f"{A}srgbClr"):
+                    text_color = any(parent.tag.endswith(("}rPr", "}defRPr", "}endParaRPr")) for parent in node.iterancestors())
+                    if not text_color and node.get("val", "").upper() not in contract["colors"] | {"FFFFFF"}:
+                        add("error", "fill-contract", slide_id, field, f"테마 3색 밖의 채우기·선 색입니다: {node.get('val')}",
+                            "theme.colors 3색과 그 연한 톤만 사용")
             has_text = False
             for frame in _frames(shape):
                 text = frame.text

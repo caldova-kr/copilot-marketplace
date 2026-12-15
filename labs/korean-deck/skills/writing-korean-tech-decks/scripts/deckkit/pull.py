@@ -37,6 +37,8 @@ def diff(pptx_path: Path, deck: dict) -> list:
     changes, positions = [], {}
 
     for number, slide in enumerate(prs.slides, start=1):
+        if any(shape.name.startswith("_references:") for shape in slide.shapes):
+            continue
         sid = _slide_id(slide, specs)
         if sid is None:
             text = "\n".join(shape.text_frame.text for shape in slide.shapes if shape.has_text_frame).strip()

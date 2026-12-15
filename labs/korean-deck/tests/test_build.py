@@ -10,9 +10,9 @@ from helpers import DeckCase, all_kinds_deck
 from deckkit import build, model, shapes
 
 THEME = {
-    "fonts": {"heading": "Malgun Gothic", "body": "Malgun Gothic", "code": "Consolas"},
-    "sizes": {"title": 28, "heading": 18, "body": 14, "caption": 10},
-    "colors": {"text": "1F2937", "muted": "6B7280", "accent": "0078D4", "inverse": "FFFFFF"},
+    "font": "Malgun Gothic",
+    "sizes": {"title": 28, "body": 16, "caption": 11},
+    "colors": {"text": "1F2937", "muted": "6B7280", "accent": "0078D4"},
 }
 NS = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 
@@ -39,34 +39,76 @@ class BuildTest(DeckCase):
 
     def test_every_field_is_a_named_editable_shape_with_notes(self):
         deck, prs, _ = self.build(all_kinds_deck(self.dir))
-        self.assertEqual(len(prs.slides), 9)
+        self.assertEqual(len(prs.slides), 10)
         for spec, slide in zip(deck["slides"], prs.slides):
             found = {field: text for sid, field, text in shapes.read_fields(slide) if sid == spec["id"]}
             with self.subTest(slide=spec["id"]):
                 self.assertEqual(found, dict(model.text_fields(spec)))
                 self.assertEqual(slide.notes_slide.notes_text_frame.text, spec["notes"])
 
-    def test_text_follows_theme_contract(self):
+    def test_one_font_three_sizes_three_colors(self):
         deck, prs, _ = self.build(all_kinds_deck(self.dir, theme=THEME))
-        fonts, sizes = set(THEME["fonts"].values()), {s * 12700 for s in THEME["sizes"].values()}
+        sizes = {s * 12700 for s in THEME["sizes"].values()}
         colors = set(THEME["colors"].values())
+        used_sizes = set()
         for index, slide in enumerate(prs.slides):
             for run in runs(slide):
                 with self.subTest(slide=index, text=run.text):
-                    self.assertIn(run.font.name, fonts)
+                    self.assertEqual(run.font.name, THEME["font"])
                     self.assertIn(run.font.size, sizes)
                     self.assertIn(str(run.font.color.rgb), colors)
                     ea = run._r.find(f"{NS}rPr/{NS}ea")
-                    self.assertEqual(ea.get("typeface"), run.font.name)
+                    self.assertEqual(ea.get("typeface"), THEME["font"])
+                    used_sizes.add(run.font.size)
+            with self.subTest(slide=index, part="all colors"):
+                used = {node.get("val") for node in slide._element.iter(f"{NS}srgbClr")}
+                self.assertLessEqual(used, colors)
+        self.assertLessEqual(len(used_sizes), 3)
 
-    def test_image_keeps_aspect_ratio_and_source_caption(self):
+    def test_rejects_theme_beyond_contract(self):
+        for theme in ({"fonts": {"heading": "A", "body": "B"}},
+                      {"sizes": {"title": 28, "heading": 18, "body": 14, "caption": 10}},
+                      {"colors": {"text": "111111", "muted": "222222", "accent": "333333", "inverse": "FFFFFF"}}):
+            with self.subTest(theme=theme), self.assertRaises(model.DeckError):
+                self.build(all_kinds_deck(self.dir, theme=theme))
+
+    def test_references_collected_on_last_slide(self):
         deck, prs, _ = self.build(all_kinds_deck(self.dir))
-        slide = prs.slides[6]
-        picture = next(shape for shape in slide.shapes if shape.name == "img:image")
+        last = prs.slides[-1]
+        title = next(shape for shape in last.shapes if shape.name == "_references:title")
+        self.assertEqual(title.text_frame.text, "참고 문서")
+        listing = next(shape for shape in last.shapes if shape.name == "_references:list")
+        self.assertIn("Azure Container Apps 개요", listing.text_frame.text)
+        self.assertIn("https://learn.microsoft.com/ko-kr/azure/container-apps/overview", listing.text_frame.text)
+        self.assertEqual(listing.text_frame.text.count("Azure Container Apps 개요"), 1)
+        self.assertNotIn("hlinkClick", __import__("lxml.etree", fromlist=["tostring"]).tostring(listing._element).decode())
+        for slide in prs.slides:
+            self.assertFalse([shape.name for shape in slide.shapes if shape.name.endswith(":_sources")])
+
+    def test_no_references_slide_without_sources(self):
+        deck = all_kinds_deck(self.dir)
+        for spec in deck["slides"]:
+            spec.pop("sources", None)
+            if spec["kind"] == "image":
+                spec["own"] = True
+        _, prs, _ = self.build(deck)
+        self.assertEqual(len(prs.slides), 9)
+
+    def test_page_numbers_are_slide_number_fields(self):
+        _, prs, _ = self.build(all_kinds_deck(self.dir))
+        for index, slide in enumerate(prs.slides):
+            pages = [shape for shape in slide.shapes if shape.name.endswith(":_page")]
+            with self.subTest(slide=index):
+                if index == 0:
+                    self.assertEqual(pages, [])
+                else:
+                    fields = list(pages[0]._element.iter(f"{NS}fld"))
+                    self.assertEqual([field.get("type") for field in fields], ["slidenum"])
+
+    def test_image_keeps_aspect_ratio(self):
+        deck, prs, _ = self.build(all_kinds_deck(self.dir))
+        picture = next(shape for shape in prs.slides[6].shapes if shape.name == "img:image")
         self.assertAlmostEqual(picture.width / picture.height, 2.0, delta=0.02)
-        footer = next(shape for shape in slide.shapes if shape.name == "img:_sources")
-        self.assertIn("Azure Container Apps 개요", footer.text_frame.text)
-        self.assertIn("learn.microsoft.com", footer.text_frame.text)
 
     def test_shapes_stay_on_slide(self):
         _, prs, _ = self.build(all_kinds_deck(self.dir))
@@ -84,7 +126,7 @@ class BuildTest(DeckCase):
         template_path = self.dir / "회사 템플릿.pptx"
         template.save(str(template_path))
         deck, prs, _ = self.build(all_kinds_deck(self.dir, template="회사 템플릿.pptx"))
-        self.assertEqual(len(prs.slides), 9)
+        self.assertEqual(len(prs.slides), 10)
         self.assertEqual(prs.slide_width, template.slide_width)
         self.assertEqual(prs.slides[0].slide_layout.name, "Title Slide")
         self.assertEqual(prs.slides[2].slide_layout.name, "Title Only")
@@ -92,7 +134,7 @@ class BuildTest(DeckCase):
             for placeholder in slide.placeholders:
                 with self.subTest(slide=index, placeholder=placeholder.name):
                     self.assertTrue(placeholder.text_frame.text.strip())
-            self.assertEqual({run.font.name for run in runs(slide)} - {"Consolas"}, {"Calibri"})
+            self.assertEqual({run.font.name for run in runs(slide)}, {"Calibri"})
 
     def test_template_drops_unused_placeholders(self):
         Presentation().save(str(self.dir / "template.pptx"))

@@ -48,6 +48,16 @@ class PptxCheckTest(DeckCase):
         self.assertTrue({("font-contract", "pts", "title"), ("size-contract", "pts", "title"),
                          ("color-contract", "pts", "title")} <= found)
 
+    def test_fill_outside_palette(self):
+        deck, out = self.build(all_kinds_deck(self.dir))
+
+        def change(prs):
+            card = shape(prs.slides[3], "crd:_card.0")
+            card.fill.solid()
+            card.fill.fore_color.rgb = RGBColor(0xFF, 0x00, 0xFF)
+
+        self.assertIn(("fill-contract", "crd", "_card.0"), self.errors(self.edit(out, change), deck))
+
     def test_text_overflow_and_orphan_line(self):
         deck, out = self.build(all_kinds_deck(self.dir))
 
@@ -104,7 +114,7 @@ class PptxCheckTest(DeckCase):
         template.slide_layouts.get_by_name("Title Only").shapes._spTree.append(copy.deepcopy(decoration._element))
         template.save(str(self.dir / "template.pptx"))
         deck, out = self.build(base_deck(points("s01", "주요 기능"), template="template.pptx",
-                                         theme={"fonts": {"heading": "Malgun Gothic", "body": "Malgun Gothic"}}))
+                                         theme={"font": "Malgun Gothic"}))
         self.assertEqual(self.errors(out, deck), set())
 
 

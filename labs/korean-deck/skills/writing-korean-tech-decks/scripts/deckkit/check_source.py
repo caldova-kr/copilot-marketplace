@@ -10,6 +10,7 @@ LABEL = re.compile(r"^\s*\[[^\]\n]{1,20}\]", re.MULTILINE)
 MARKDOWN = re.compile(r"\*\*|__\S")
 SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
 PAREN = re.compile(r"\([^)]*\)|（[^）]*）")
+TITLE_LIMIT = 20
 
 
 def _final_consonant(char: str) -> int:
@@ -82,6 +83,8 @@ def check(deck: dict, ruleset: dict, base: Path) -> list:
                     add("title-sentence", sid, field, f"제목이 문장·질문 형태입니다: {text}", "용어·명사구로 줄이기")
                 if TAIL.search(text):
                     add("title-tail", sid, field, f"제목에 설명 꼬리가 붙었습니다: {text}", "핵심 용어만 제목에 남기기")
+            if field == "title" and len(text.replace(" ", "")) > TITLE_LIMIT:
+                add("title-length", sid, field, f"제목이 {TITLE_LIMIT}자를 넘습니다: {text}", "핵심 용어 한두 개로 줄이기")
             if korean_slides and scope == "body" and is_sentence(text):
                 add("body-sentence", sid, field, f"본문이 문장으로 끝납니다: {text}", "`용어 · 핵심 구` 형태로 줄이기")
             for rule in ruleset["patterns"]:
@@ -125,6 +128,19 @@ def check(deck: dict, ruleset: dict, base: Path) -> list:
                 add("image-missing", sid, "image", f"이미지 파일이 없습니다: {image}")
             if not slide.get("sources") and not slide.get("own"):
                 add("image-source", sid, "sources", "이미지 출처가 없습니다.", "sources에 출처 id를 넣거나 직접 만든 그림이면 own: true")
+
+    slides = deck["slides"]
+    for index, slide in enumerate(slides):
+        if slide["kind"] != "section":
+            continue
+        following = 0
+        for later in slides[index + 1:]:
+            if later["kind"] == "section":
+                break
+            following += 1
+        if following < 2:
+            add("section-thin", slide["id"], "title", "구분할 슬라이드가 2장 미만인 섹션 구분 슬라이드입니다.",
+                "섹션 슬라이드를 지우고 section 필드만 사용")
 
     for entry in ruleset["glossary"]:
         preferred = entry.get("preferred", "")

@@ -34,6 +34,19 @@ class SourceCheckTest(DeckCase):
             with self.subTest(title=title):
                 self.assertEqual(self.hits(base_deck(points("s01", title)), "title-tail"), [("error", "s01", "title")])
 
+    def test_long_titles_warn(self):
+        deck = base_deck(points("s01", "Azure Container Apps 서비스 구성과 배포 방식 전체 정리"), points("s02", "Container Apps 개요"))
+        self.assertEqual(self.hits(deck, "title-length"), [("warn", "s01", "title")])
+
+    def test_section_dividers_need_enough_slides(self):
+        deck = base_deck(
+            {"id": "sec1", "kind": "section", "title": "개념", "notes": "개념입니다."},
+            points("s01", "구성 요소"),
+            {"id": "sec2", "kind": "section", "title": "배포", "notes": "배포입니다."},
+            points("s02", "배포 흐름"), points("s03", "배포 명령"),
+        )
+        self.assertEqual(self.hits(deck, "section-thin"), [("warn", "sec1", "title")])
+
     def test_flags_sentence_body_but_allows_terms(self):
         items = [{"term": "자동 확장", "text": "트래픽에 따라 자동으로 확장된다."},
                  "컨테이너는 이제 배포의 표준 단위입니다.",

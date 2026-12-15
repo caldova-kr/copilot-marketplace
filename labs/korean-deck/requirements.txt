@@ -1,0 +1,1 @@
+-r skills/writing-korean-tech-decks/scripts/requirements.txt
