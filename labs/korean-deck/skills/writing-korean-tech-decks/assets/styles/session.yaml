@@ -1,0 +1,6 @@
+# Build·Ignite 세션 덱 느낌의 밝은 버전. 남색 표지·섹션과 픽셀 모티프, 얇은 선 격자 카드. 기술 세션·데모.
+font: Malgun Gothic
+sizes: {title: 30, body: 16, caption: 11}
+colors: {text: "091F2C", muted: "5C6B75", accent: "0078D4"}
+background: "FFFFFF"
+layout: {cover: dark, dividers: dark, panels: grid, section_label: text, motif: pixels}

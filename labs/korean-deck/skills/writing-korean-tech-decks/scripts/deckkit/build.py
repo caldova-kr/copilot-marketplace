@@ -64,6 +64,16 @@ def _clear_slides(prs):
             parent.getparent().remove(parent)
 
 
+def _contrast(first: str, second: str) -> float:
+    def luminance(hex_color):
+        channels = [int(hex_color[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+        r, g, b = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+    light, dark = sorted((luminance(first), luminance(second)), reverse=True)
+    return (light + 0.05) / (dark + 0.05)
+
+
 def _layout(prs, kind):
     """Pick layouts by placeholder structure so localized layout names (e.g. 제목만) still work."""
     def types(layout):
@@ -135,7 +145,7 @@ class Painter:
         return shape
 
     def tint(self, fill, key):
-        color, opacity = TINTS.get(key, (key, 100))
+        color, opacity = key if isinstance(key, tuple) else TINTS.get(key, (key, 100))
         fill.solid()
         fill.fore_color.rgb = RGBColor.from_string(self.color(color))
         if opacity < 100:
@@ -143,6 +153,13 @@ class Painter:
             rgb.append(rgb.makeelement(qn("a:alpha"), {"val": str(opacity * 1000)}))
 
     def panel(self, slide, name, box):
+        if self.theme["layout"]["panels"] == "grid":
+            left, top, width, height = box
+            shape = self.rect(slide, name, box, "background")
+            shape.line.color.rgb = RGBColor.from_string(self.theme["colors"]["muted"])
+            shape.line.width = Pt(0.75)
+            self.rect(slide, f"{name}.bar", (left, top + height - Inches(0.07), width, Inches(0.07)), "accent")
+            return shape
         if self.theme["layout"]["panels"] == "outlined":
             shape = self.rect(slide, name, box, "background", MSO_SHAPE.ROUNDED_RECTANGLE)
             shape.adjustments[0] = 0.06
@@ -200,6 +217,16 @@ class Painter:
         bottom = self.height - Inches(0.85)
         return left, top, width, max(bottom - top, Inches(1))
 
+    def pixels(self, slide, sid):
+        """Stepped squares in the top-right corner, drawn from palette tints only."""
+        unit, base = Inches(0.4), "background" if self.dark else "text"
+        cells = [(0, 0, "accent", 100), (1, 0, base, 30), (2, 0, "accent", 50), (3, 0, base, 10),
+                 (0, 1, base, 55), (1, 1, "accent", 25), (2, 1, base, 15),
+                 (0, 2, "accent", 70), (1, 2, base, 10), (0, 3, base, 25)]
+        for index, (col, row, color, opacity) in enumerate(cells):
+            self.rect(slide, f"{sid}:_pixel.{index}", (self.width - unit * (col + 1), unit * row, unit, unit),
+                      (color, opacity))
+
     def page_number(self, slide, sid):
         box = (self.width - self.margin - Inches(1.2), self.height - Inches(0.6), Inches(1.2), Inches(0.35))
         shape = self.text(slide, f"{sid}:_page", box, "‹#›", MSO_ANCHOR.BOTTOM, size="caption", color="muted",
@@ -241,6 +268,8 @@ class Painter:
         slide = self.new_slide(self.cover_layout if kind == "cover" else self.title_layout,
                                self.theme["colors"]["text"] if dark else None)
         self.dark = dark
+        if kind in ("cover", "section") and self.theme["layout"]["motif"] == "pixels" and not self.templated:
+            self.pixels(slide, spec["id"])
         getattr(self, f"kind_{kind}")(slide, spec)
         if kind != "cover":
             self.page_number(slide, spec["id"])
@@ -258,6 +287,8 @@ class Painter:
                          if ph.placeholder_format.type in (PP_PLACEHOLDER.SUBTITLE, PP_PLACEHOLDER.BODY)), None)
         left, width = Inches(1.1), self.width - Inches(2.2)
         ink, sub = ("background", "accent") if self.dark else ("text", "muted")
+        if self.dark and _contrast(self.theme["colors"]["accent"], self.theme["colors"]["text"]) < 4.5:
+            sub = "background"
         if title is None:
             if not self.dark:
                 self.rect(slide, f"{sid}:_accent", (0, 0, Inches(0.28), self.height), "accent")
@@ -317,8 +348,10 @@ class Painter:
         left, top, width, height = self.header(slide, spec)
         cards = spec["cards"]
         card_width = Emu(int((width - GAP * (len(cards) - 1)) / len(cards)))
-        card_height = min(height, Inches(3.6))
         pad = Inches(0.2)
+        content = max((Inches(0.9) if card.get("text") else 0) + len(card.get("items", [])) * (ROW + Inches(0.15))
+                      for card in cards)
+        card_height = min(height, Inches(3.6), max(Inches(1.6), 2 * pad + Inches(0.6) + content))
         for index, card in enumerate(cards):
             x = left + (card_width + GAP) * index
             self.panel(slide, f"{sid}:_card.{index}", (x, top, card_width, card_height))
@@ -354,8 +387,12 @@ class Painter:
         circle = Inches(0.55)
         for index, step in enumerate(steps):
             x = left + (step_width + arrow) * index
-            badge = self.rect(slide, f"{sid}:_steps.{index}.no", (x, top, circle, circle), "soft", MSO_SHAPE.OVAL)
-            self.fill_frame(badge.text_frame, str(index + 1), color="accent", bold=True, align=PP_ALIGN.CENTER)
+            if self.theme["layout"]["panels"] == "grid":
+                badge = self.rect(slide, f"{sid}:_steps.{index}.no", (x, top, circle, circle), "accent")
+                self.fill_frame(badge.text_frame, str(index + 1), color="background", bold=True, align=PP_ALIGN.CENTER)
+            else:
+                badge = self.rect(slide, f"{sid}:_steps.{index}.no", (x, top, circle, circle), "soft", MSO_SHAPE.OVAL)
+                self.fill_frame(badge.text_frame, str(index + 1), color="accent", bold=True, align=PP_ALIGN.CENTER)
             badge.text_frame.vertical_anchor = MSO_ANCHOR.MIDDLE
             self.text(slide, f"{sid}:steps.{index}.title", (x, top + circle + Inches(0.15), step_width, Inches(0.5)),
                       step["title"], size="body", bold=True)

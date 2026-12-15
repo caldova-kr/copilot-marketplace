@@ -49,6 +49,18 @@ PowerPoint 스톡 이미지(삽입 → 그림 → 스톡 이미지)는 PowerPoin
 
 템플릿 없이 만들면 표지는 프리셋의 색 배경만 쓴다.
 
+## Microsoft 행사 템플릿
+
+행사 템플릿은 저장소에 넣지 않고 링크만 안내한다. 사용자가 받은 파일을 덱 폴더에 두고 `template`으로 지정한다(`.pptx`, `.potx` 모두 가능). 빌더는 표지에 제목·본문 레이아웃을 쓰므로 Walk-in·Closing 레이아웃의 행사 그림은 들어가지 않는다. 발표가 그 행사와 관계없으면 행사 이름·로고가 슬라이드에 나오지 않게 한다.
+
+| 출처 | 내용 | 조건 |
+| --- | --- | --- |
+| [Microsoft Community-Led Parties](https://github.com/microsoft/Microsoft-Community-Led-Parties/tree/main/Assets) | Ignite 2022, Build 2023 `.potx` | 행사 로고가 일부 레이아웃에 있음 |
+| [dark-theme-pptx](https://github.com/olohmann/dark-theme-pptx) `assets/template.pptx` | Build·Ignite 2025 다크 세션 템플릿(BRK250) | Microsoft 소유, 단독 재배포 금지. 10×5.63인치라 글자 넘침이 잦음 |
+| [PREL37 design system](https://github.com/microsoft/ignite26-PREL37/blob/main/instructor/PREL37-design-system.md) | 다크 세션 덱의 색·글자 토큰 | 템플릿 파일 없음 |
+
+같은 느낌의 밝은 디자인이 필요하면 템플릿 없이 `preset: session`을 쓴다. 템플릿 글꼴에 한글이 없으면(Segoe UI 등) `theme.font: Malgun Gothic`을 지정한다.
+
 ## EngHub
 
 EngHub MCP 서버가 연결되어 있으면 `search`로 문서를 찾고 `fetch`로 본문과 이미지를 확인한다. EngHub 관련 스킬이 설치되어 있으면 그 지침을 따른다. `VPN REQUIRED` 오류가 나오면 사용자에게 사내 VPN 연결과 MCP 서버 재시작을 요청한다. 인증이 필요한 이미지를 받지 못하면 사용자에게 파일 저장을 요청한다. EngHub 자료가 들어간 덱은 `sharing: internal`로 두고, 외부 공유용 덱에는 공개 자료로 대체한다.

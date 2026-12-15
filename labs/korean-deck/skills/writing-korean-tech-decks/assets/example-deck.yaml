@@ -9,7 +9,7 @@ language:
   notes: ko
 # template: 회사 템플릿.pptx          # 회사·Microsoft 템플릿 위에 만들 때
 # style: [../team-style.yaml]         # 팀에서 누적한 표현 규칙
-preset: fluent                        # fluent, architecture, executive, report 중 선택
+preset: fluent                        # fluent, architecture, executive, report, session 중 선택
 # theme:                              # 프리셋·템플릿 값을 덮어씀. 글꼴 1개, 글자 크기 3단계, 색 3개
 #   font: Malgun Gothic                # 템플릿 글꼴에 한글이 없으면(Segoe UI 등) 지정
 #   colors: {accent: "0078D4"}
