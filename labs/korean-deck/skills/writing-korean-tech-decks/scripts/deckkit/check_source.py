@@ -130,6 +130,33 @@ def check(deck: dict, ruleset: dict, base: Path) -> list:
                 add("image-source", sid, "sources", "이미지 출처가 없습니다.", "sources에 출처 id를 넣거나 직접 만든 그림이면 own: true")
 
     slides = deck["slides"]
+    declared, closed, current = deck.get("sections", []), [], None
+    labelled = any(slide.get("section") for slide in slides)
+    for index, slide in enumerate(slides):
+        sid, label = slide["id"], slide.get("section", "")
+        if slide["kind"] == "section":
+            following = next((later.get("section") for later in slides[index + 1:] if later["kind"] != "section"), None)
+            if following and slide["title"] != following:
+                add("section-mismatch", sid, "title", f"섹션 구분 제목과 이어지는 상단 제목이 다릅니다: {slide['title']} / {following}",
+                    "차례(sections)의 이름 하나로 통일")
+            continue
+        if slide["kind"] == "cover":
+            continue
+        if not label:
+            if labelled:
+                add("section-missing", sid, "section", "상단 섹션 제목이 빠졌습니다.", "차례에 있는 섹션 이름 지정")
+            continue
+        if declared and label not in declared:
+            add("section-unknown", sid, "section", f"차례(sections)에 없는 섹션입니다: {label}", f"{', '.join(declared)} 중 하나 사용")
+            continue
+        if label != current:
+            went_back = current and declared and declared.index(label) < declared.index(current)
+            if label in closed or went_back:
+                add("section-order", sid, "section", f"섹션 순서가 차례와 맞지 않습니다: {label}", "같은 섹션 슬라이드를 연속으로 배치")
+            if current:
+                closed.append(current)
+            current = label
+
     for index, slide in enumerate(slides):
         if slide["kind"] != "section":
             continue

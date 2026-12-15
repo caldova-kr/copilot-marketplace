@@ -13,6 +13,7 @@ theme:                                # 글꼴 1개, 글자 크기 3단계, 색 
   font: Malgun Gothic
   sizes: {title: 28, body: 16, caption: 11}
   colors: {text: "1F2937", muted: "6B7280", accent: "0078D4"}
+sections: [개념, 실행 흐름, 실행 환경]    # 차례. 슬라이드 상단 제목(section)은 이 이름만 사용
 sources:
   actions-overview:
     title: GitHub Actions 이해

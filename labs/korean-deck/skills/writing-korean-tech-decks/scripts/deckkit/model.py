@@ -172,6 +172,9 @@ def load_deck(path: Path) -> dict:
         if not isinstance(source, dict) or not source.get("title"):
             errors.append(f"sources.{key}: title이 필요합니다.")
     deck["sources"] = sources
+    deck["sections"] = _texts(deck.get("sections") or [], "sections", errors, minimum=0)
+    if len(set(deck["sections"])) != len(deck["sections"]):
+        errors.append("sections: 같은 섹션 이름이 중복됩니다.")
     style = deck.get("style") or []
     deck["style"] = _texts(style, "style", errors, minimum=0)
     glossary = deck.get("glossary") or []

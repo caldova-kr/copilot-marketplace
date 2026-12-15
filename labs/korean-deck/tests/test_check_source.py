@@ -47,6 +47,29 @@ class SourceCheckTest(DeckCase):
         )
         self.assertEqual(self.hits(deck, "section-thin"), [("warn", "sec1", "title")])
 
+    def test_section_labels_follow_declared_contents(self):
+        def deck(*sections, declared=("개념", "배포")):
+            slides = [points(f"s{index}", f"주제 {index}", section=name) if name else points(f"s{index}", f"주제 {index}")
+                      for index, name in enumerate(sections, start=1)]
+            return base_deck(*slides, sections=list(declared)) if declared else base_deck(*slides)
+
+        def found(d):
+            return {(f.rule, f.level, f.slide_id) for f in self.findings(d) if f.rule.startswith("section-")}
+
+        self.assertEqual(found(deck("개념", "개념", "배포", "배포")), set())
+        self.assertEqual(found(deck("개념", "운영")), {("section-unknown", "error", "s2")})
+        self.assertEqual(found(deck("배포", "개념")), {("section-order", "error", "s2")})
+        self.assertEqual(found(deck("개념", "배포", "개념", declared=None)), {("section-order", "error", "s3")})
+        self.assertEqual(found(deck("개념", None, "배포")), {("section-missing", "warn", "s2")})
+
+    def test_section_divider_matches_following_labels(self):
+        deck = base_deck(
+            {"id": "sec1", "kind": "section", "title": "핵심 개념", "notes": "개념입니다."},
+            points("s01", "구성 요소", section="개념"), points("s02", "트리거", section="개념"),
+            sections=["개념"],
+        )
+        self.assertIn(("section-mismatch", "sec1"), {(f.rule, f.slide_id) for f in self.findings(deck)})
+
     def test_flags_sentence_body_but_allows_terms(self):
         items = [{"term": "자동 확장", "text": "트래픽에 따라 자동으로 확장된다."},
                  "컨테이너는 이제 배포의 표준 단위입니다.",
