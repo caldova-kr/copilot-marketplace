@@ -164,6 +164,7 @@ def load_deck(path: Path) -> dict:
     for key, value in deck["language"].items():
         if value not in LANGUAGES:
             errors.append(f"language.{key}: ko 또는 en이어야 합니다.")
+    deck["preset"] = _text(deck.get("preset", "fluent"), "preset", errors)
     deck["sharing"] = deck.get("sharing", "external")
     if deck["sharing"] not in ("internal", "external"):
         errors.append("sharing: internal(사내 전용) 또는 external(외부 공유)이어야 합니다.")

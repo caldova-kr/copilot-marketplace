@@ -111,7 +111,7 @@ def main(argv=None) -> int:
     except model.DeckError as error:
         print("\n".join(error.messages), file=sys.stderr)
         return 2
-    except subprocess.CalledProcessError as error:
+    except (subprocess.CalledProcessError, RuntimeError) as error:
         print(f"렌더링 실패: {error}", file=sys.stderr)
         return 2
 

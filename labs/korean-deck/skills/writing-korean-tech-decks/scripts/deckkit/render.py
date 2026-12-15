@@ -1,7 +1,6 @@
 import re
 import shutil
 import subprocess
-import tempfile
 from pathlib import Path
 
 CANDIDATES = (
@@ -20,13 +19,14 @@ def find_soffice():
 
 
 def to_pdf(pptx: Path, out_dir: Path, soffice: str) -> Path:
-    """Convert with a throwaway LibreOffice profile so a running LibreOffice does not block conversion."""
+    # The user's default LibreOffice profile keeps CJK font fallback; a fresh profile renders Hangul as boxes.
     out_dir.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory() as profile:
-        subprocess.run([soffice, f"-env:UserInstallation={Path(profile).as_uri()}", "--headless",
-                        "--convert-to", "pdf", "--outdir", str(out_dir), str(pptx)],
-                       check=True, capture_output=True, timeout=300)
-    return out_dir / f"{Path(pptx).stem}.pdf"
+    subprocess.run([soffice, "--headless", "--convert-to", "pdf", "--outdir", str(out_dir), str(pptx)],
+                   check=True, capture_output=True, timeout=300)
+    pdf = out_dir / f"{Path(pptx).stem}.pdf"
+    if not pdf.is_file():
+        raise RuntimeError("PDF가 만들어지지 않았습니다. 열려 있는 LibreOffice 창을 닫고 다시 실행하세요.")
+    return pdf
 
 
 def page_count(pdf: Path) -> int:

@@ -13,9 +13,10 @@
 | `language` | | `slides`, `notes` 각각 `ko` 또는 `en`. 기본 모두 `ko` |
 | `sharing` | | `external`(기본) 또는 `internal`. 사내 자료(eng.ms) 출처는 `internal`에서만 허용 |
 | `sections` | | 차례. 슬라이드 `section`은 이 이름만 쓰고 이 순서로 진행 |
-| `template` | | 회사·Microsoft `.pptx` 템플릿 경로. 원고 기준 상대 경로 |
+| `preset` | | 디자인 프리셋: `fluent`(기본), `architecture`, `executive`, `report`. 정의는 [styles](../assets/styles/) |
+| `template` | | 회사·Microsoft `.pptx` 템플릿 경로. 원고 기준 상대 경로. 공식 템플릿 파일은 저장소에 넣지 않는다 |
 | `style` | | 추가 표현 규칙 파일 목록. 팀 공통 규칙에 사용 |
-| `theme` | | `font`(1개), `sizes`(`title`·`body`·`caption`), `colors`(`text`·`muted`·`accent`) |
+| `theme` | | 프리셋 값을 덮어쓴다. `font`(1개), `sizes`(`title`·`body`·`caption`), `colors`(`text`·`muted`·`accent`), `background`(배경색, 3색에 포함하지 않음) |
 | `sources` | | 출처 id별 `title`, `url`. 오픈소스 이미지는 `license`도 적음 |
 | `glossary` | | `preferred`와 `variants`로 선호 표기 지정 |
 | `slides` | ✅ | 슬라이드 목록 |

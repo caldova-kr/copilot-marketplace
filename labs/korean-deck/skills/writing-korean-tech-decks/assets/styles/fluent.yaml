@@ -1,0 +1,6 @@
+# 기본. 흰 배경, Azure 파란색 강조, 왼쪽 띠 표지. 범용 기술 발표.
+font: Malgun Gothic
+sizes: {title: 28, body: 16, caption: 11}
+colors: {text: "1F2937", muted: "6B7280", accent: "0078D4"}
+background: "FFFFFF"
+layout: {cover: bar, dividers: light, panels: filled, section_label: text}

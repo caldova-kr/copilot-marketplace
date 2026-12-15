@@ -45,12 +45,15 @@ class Painter:
         self.title_layout = _layout(prs, ["Title Only"], titled[0] if titled else self.blank) if templated else self.blank
 
     # -- text primitives -------------------------------------------------
+    def color(self, name):
+        return self.theme["background"] if name == "background" else self.theme["colors"][name]
+
     def style(self, run, size="body", color="text", bold=False):
         font = run.font
         font.name = self.theme["font"]
         font.size = Pt(self.theme["sizes"][size])
         font.bold = bold
-        font.color.rgb = RGBColor.from_string(self.theme["colors"][color])
+        font.color.rgb = RGBColor.from_string(self.color(color))
         rpr = run._r.get_or_add_rPr()
         ea = rpr.find(qn("a:ea"))
         if ea is None:
@@ -84,10 +87,19 @@ class Painter:
     def tint(self, fill, key):
         color, opacity = TINTS.get(key, (key, 100))
         fill.solid()
-        fill.fore_color.rgb = RGBColor.from_string(self.theme["colors"][color])
+        fill.fore_color.rgb = RGBColor.from_string(self.color(color))
         if opacity < 100:
             rgb = fill._xPr.find(qn("a:solidFill")).find(qn("a:srgbClr"))
             rgb.append(rgb.makeelement(qn("a:alpha"), {"val": str(opacity * 1000)}))
+
+    def panel(self, slide, name, box):
+        if self.theme["layout"]["panels"] == "outlined":
+            shape = self.rect(slide, name, box, "background", MSO_SHAPE.ROUNDED_RECTANGLE)
+            shape.adjustments[0] = 0.06
+            shape.line.color.rgb = RGBColor.from_string(self.theme["colors"]["accent"])
+            shape.line.width = Pt(1.25)
+            return shape
+        return self.rect(slide, name, box, "surface")
 
     def rect(self, slide, name, box, fill, kind=MSO_SHAPE.RECTANGLE):
         shape = slide.shapes.add_shape(kind, *box)
@@ -98,8 +110,12 @@ class Painter:
         return shape
 
     # -- slide scaffolding -----------------------------------------------
-    def new_slide(self, layout):
+    def new_slide(self, layout, background=None):
         slide = self.prs.slides.add_slide(layout)
+        color = background or self.theme["background"]
+        if color != "FFFFFF" or background:
+            slide.background.fill.solid()
+            slide.background.fill.fore_color.rgb = RGBColor.from_string(color)
         return slide
 
     def drop_unused_placeholders(self, slide):
@@ -121,8 +137,15 @@ class Painter:
             self.text(slide, f"{sid}:title", (left, title_top, width, title_bottom - title_top), spec["title"],
                       MSO_ANCHOR.MIDDLE, size="title", bold=True)
         if spec.get("section") and title_top >= Inches(0.45):
-            self.text(slide, f"{sid}:_section", (left, title_top - Inches(0.4), width, Inches(0.35)), spec["section"],
-                      MSO_ANCHOR.BOTTOM, size="caption", color="accent", bold=True)
+            if self.theme["layout"]["section_label"] == "tag":
+                size = self.theme["sizes"]["caption"]
+                tag_width = Pt(size * (len(spec["section"]) + 2)) + Inches(0.2)
+                tag = self.text(slide, f"{sid}:_section", (left, title_top - Inches(0.42), tag_width, Inches(0.32)),
+                                spec["section"], MSO_ANCHOR.MIDDLE, size="caption", color="accent", bold=True)
+                self.tint(tag.fill, "soft")
+            else:
+                self.text(slide, f"{sid}:_section", (left, title_top - Inches(0.4), width, Inches(0.35)), spec["section"],
+                          MSO_ANCHOR.BOTTOM, size="caption", color="accent", bold=True)
         top = title_bottom + Inches(0.2)
         bottom = self.height - Inches(0.85)
         return left, top, width, max(bottom - top, Inches(1))
@@ -163,7 +186,11 @@ class Painter:
     # -- kinds --------------------------------------------------------------
     def add(self, spec):
         kind = spec["kind"]
-        slide = self.new_slide(self.cover_layout if kind == "cover" else self.title_layout)
+        dark = (kind == "cover" and self.theme["layout"]["cover"] == "dark") or (
+            kind == "section" and self.theme["layout"]["dividers"] == "dark")
+        slide = self.new_slide(self.cover_layout if kind == "cover" else self.title_layout,
+                               self.theme["colors"]["text"] if dark else None)
+        self.dark = dark
         getattr(self, f"kind_{kind}")(slide, spec)
         if kind != "cover":
             self.page_number(slide, spec["id"])
@@ -179,20 +206,22 @@ class Painter:
         title = next((ph for ph in slide.placeholders if ph.placeholder_format.type in TITLE_TYPES), None)
         subtitle = next((ph for ph in slide.placeholders if ph.placeholder_format.type == PP_PLACEHOLDER.SUBTITLE), None)
         left, width = Inches(1.1), self.width - Inches(2.2)
+        ink, sub = ("background", "accent") if self.dark else ("text", "muted")
         if title is None:
-            self.rect(slide, f"{sid}:_accent", (0, 0, Inches(0.28), self.height), "accent")
+            if not self.dark:
+                self.rect(slide, f"{sid}:_accent", (0, 0, Inches(0.28), self.height), "accent")
             title = self.text(slide, f"{sid}:title", (left, Inches(2.4), width, Inches(1.4)), spec["title"],
-                              MSO_ANCHOR.BOTTOM, size="title", bold=True)
+                              MSO_ANCHOR.BOTTOM, size="title", color=ink, bold=True)
         else:
             title.name = f"{sid}:title"
-            self.fill_frame(title.text_frame, spec["title"], "title", "text", True)
+            self.fill_frame(title.text_frame, spec["title"], "title", ink, True)
         if spec.get("subtitle"):
             if subtitle is not None:
                 subtitle.name = f"{sid}:subtitle"
-                self.fill_frame(subtitle.text_frame, spec["subtitle"], color="muted")
+                self.fill_frame(subtitle.text_frame, spec["subtitle"], color=sub)
             else:
                 self.text(slide, f"{sid}:subtitle", (left, title.top + title.height + Inches(0.2), width, Inches(0.6)),
-                          spec["subtitle"], color="muted")
+                          spec["subtitle"], color=sub)
 
     def kind_section(self, slide, spec):
         sid = spec["id"]
@@ -202,7 +231,7 @@ class Painter:
             return
         self.rect(slide, f"{sid}:_accent", (self.margin, Inches(3.1), Inches(0.12), Inches(1.0)), "accent")
         self.text(slide, f"{sid}:title", (self.margin + Inches(0.35), Inches(3.1), self.width - 3 * self.margin, Inches(1.0)),
-                  spec["title"], MSO_ANCHOR.MIDDLE, size="title", bold=True)
+                  spec["title"], MSO_ANCHOR.MIDDLE, size="title", color="background" if self.dark else "text", bold=True)
 
     def items_column(self, slide, sid, prefix, items, box, color="text"):
         left, top, width, height = box
@@ -241,7 +270,7 @@ class Painter:
         pad = Inches(0.2)
         for index, card in enumerate(cards):
             x = left + (card_width + GAP) * index
-            self.rect(slide, f"{sid}:_card.{index}", (x, top, card_width, card_height), "surface")
+            self.panel(slide, f"{sid}:_card.{index}", (x, top, card_width, card_height))
             inner = card_width - 2 * pad
             self.text(slide, f"{sid}:cards.{index}.title", (x + pad, top + pad, inner, Inches(0.5)), card["title"],
                       size="body", bold=True)

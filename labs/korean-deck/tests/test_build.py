@@ -65,6 +65,32 @@ class BuildTest(DeckCase):
                 self.assertLessEqual(used, colors)
         self.assertLessEqual(len(used_sizes), 3)
 
+    def test_presets_stay_within_palette_and_pass_checks(self):
+        from deckkit import check_pptx, theme
+        for preset in theme.presets():
+            with self.subTest(preset=preset):
+                deck, prs, out = self.build(all_kinds_deck(self.dir, preset=preset))
+                resolved = theme.resolve(deck)
+                allowed = set(resolved["colors"].values()) | {resolved["background"]}
+                for slide in prs.slides:
+                    self.assertLessEqual({node.get("val") for node in slide._element.iter(f"{NS}srgbClr")}, allowed)
+                self.assertEqual([f for f in check_pptx.check(out, deck) if f.level == "error"], [])
+
+    def test_dark_cover_uses_background_color_for_text(self):
+        from deckkit import theme
+        deck, prs, _ = self.build(all_kinds_deck(self.dir, preset="executive"))
+        resolved = theme.resolve(deck)
+        cover = prs.slides[0]
+        self.assertEqual(str(cover.background.fill.fore_color.rgb), resolved["colors"]["text"])
+        title = next(shape for shape in cover.shapes if shape.name == "cover:title")
+        self.assertEqual(str(title.text_frame.paragraphs[0].runs[0].font.color.rgb), resolved["background"])
+
+    def test_theme_overrides_preset_and_unknown_preset_fails(self):
+        deck, prs, _ = self.build(all_kinds_deck(self.dir, preset="report", theme={"font": "Arial"}))
+        self.assertEqual({run.font.name for run in runs(prs.slides[2])}, {"Arial"})
+        with self.assertRaises(model.DeckError):
+            self.build(all_kinds_deck(self.dir, preset="mckinsey"))
+
     def test_rejects_theme_beyond_contract(self):
         for theme in ({"fonts": {"heading": "A", "body": "B"}},
                       {"sizes": {"title": 28, "heading": 18, "body": 14, "caption": 10}},

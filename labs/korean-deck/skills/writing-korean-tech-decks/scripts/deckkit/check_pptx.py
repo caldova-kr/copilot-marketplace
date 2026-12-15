@@ -89,7 +89,7 @@ def check(pptx_path: Path, deck=None) -> list:
         contract = {
             "fonts": {theme["font"]},
             "sizes": {Pt(size) for size in theme["sizes"].values()},
-            "colors": set(theme["colors"].values()),
+            "colors": set(theme["colors"].values()) | {theme["background"]},
         }
         body_size = Pt(theme["sizes"]["body"])
     else:

@@ -13,6 +13,17 @@ copilot plugin install lab-korean-deck@caldova
 - 요청 예시: `사내 개발자 교육용 Azure Container Apps 소개 PPT 만들어 줘`, `이 PPT 문구가 번역투인데 다듬어 줘`
 - 기대 결과: 덱 폴더에 `deck.yaml`과 `out/<id>.pptx`가 생기고, 검사 결과 오류가 0건입니다. PowerPoint에서 직접 고친 내용은 원고에 다시 반영할 수 있습니다.
 
+디자인 프리셋은 원고의 `preset`으로 고릅니다.
+
+| 프리셋 | 특징 | 용도 |
+| --- | --- | --- |
+| `fluent` | 흰 배경, 파란색 강조, 띠 표지 | 범용 기술 발표(기본) |
+| `architecture` | 남색 표지·구분 화면, 테두리 있는 둥근 패널 | 서비스 구성·아키텍처 설명 |
+| `executive` | 남색과 골드, 어두운 표지 | 임원 보고·제안 |
+| `report` | 촘촘한 글자 크기, 상단 섹션 태그 | 테스트 결과·운영 보고서 |
+
+회사나 Microsoft 공식 템플릿을 쓰려면 각자 PC의 파일 경로를 원고 `template`에 지정합니다. 공식 템플릿 파일은 이 저장소에 넣지 않습니다.
+
 함께 쓰면 좋은 플러그인: Microsoft Learn 공식 자료와 이미지를 찾을 때 `copilot plugin install microsoftdocs/mcp`.
 
 ## Windows와 macOS에서 사용하기
