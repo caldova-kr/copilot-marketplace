@@ -75,8 +75,8 @@ def load_rules(deck_path: Path, deck: dict) -> dict:
             levels[rule_id] = level
             continue
         scope = rule.get("scope", "all")
-        scope = [scope] if isinstance(scope, str) else list(scope)
-        if not scope or any(item not in SCOPES for item in scope):
+        scope = [scope] if isinstance(scope, str) else scope
+        if not isinstance(scope, list) or not scope or any(item not in SCOPES for item in scope):
             raise DeckError(f"규칙 {rule_id}: scope는 {', '.join(SCOPES)} 중에서 고릅니다.")
         try:
             compiled = re.compile(str(rule["pattern"]), re.IGNORECASE if rule.get("ignore_case") else 0)

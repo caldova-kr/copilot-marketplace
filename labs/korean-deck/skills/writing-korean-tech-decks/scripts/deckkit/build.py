@@ -104,6 +104,7 @@ class Painter:
         self.blank = _layout(prs, "blank")
         self.cover_layout = _layout(prs, "cover") if templated else self.blank
         self.title_layout = _layout(prs, "title") if templated else self.blank
+        self.dark = False
 
     # -- text primitives -------------------------------------------------
     def color(self, name):
@@ -251,6 +252,8 @@ class Painter:
         if title is not None:
             title.name = f"{sid}:title"
             self.fill_frame(title.text_frame, spec["title"], "title", ink, True)
+            if spec.get("section") and not self.framed and title.top < Inches(0.45):
+                title.top = Inches(0.45)  # make room for the eyebrow instead of dropping it
             title_top, title_bottom = title.top, title.top + title.height
         else:
             title_top, title_bottom = Inches(0.8), Inches(1.6)
@@ -258,7 +261,7 @@ class Painter:
                       MSO_ANCHOR.MIDDLE, size="title", bold=True)
         if self.framed:
             self.running_header(slide, sid, spec.get("section"))
-        elif spec.get("section") and title_top >= Inches(0.45):
+        elif spec.get("section"):
             if self.theme["layout"]["section_label"] == "tag":
                 size = self.theme["sizes"]["caption"]
                 tag_width = Pt(size * (len(spec["section"]) + 2)) + Inches(0.2)
@@ -280,8 +283,8 @@ class Painter:
                               align=PP_ALIGN.RIGHT)
         else:
             box = (self.width - self.margin - Inches(1.2), self.height - Inches(0.6), Inches(1.2), Inches(0.35))
-            shape = self.text(slide, f"{sid}:_page", box, "‹#›", MSO_ANCHOR.BOTTOM, size="caption", color="muted",
-                              align=PP_ALIGN.RIGHT)
+            shape = self.text(slide, f"{sid}:_page", box, "‹#›", MSO_ANCHOR.BOTTOM, size="caption",
+                              color="background" if self.dark else "muted", align=PP_ALIGN.RIGHT)
         run = shape.text_frame.paragraphs[0].runs[0]._r
         field = run.makeelement(qn("a:fld"), {"id": "{%s}" % str(uuid.uuid4()).upper(), "type": "slidenum"})
         for child in list(run):
@@ -293,6 +296,7 @@ class Painter:
         used = []
         for spec in self.deck["slides"]:
             used += [key for key in spec.get("sources", []) if key in self.deck["sources"] and key not in used]
+        self.dark = False
         for start in range(0, len(used), 8):
             slide = self.new_slide(self.title_layout)
             box = self.header(slide, {"id": "_references", "title": "참고 문서"})

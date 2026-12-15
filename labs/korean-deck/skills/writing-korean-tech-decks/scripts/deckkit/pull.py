@@ -5,7 +5,7 @@ from pathlib import Path
 from pptx import Presentation
 
 from .model import DeckError, text_fields
-from .shapes import read_fields, split_name
+from .shapes import all_shapes, read_fields, split_name
 
 
 @dataclass(frozen=True)
@@ -22,7 +22,7 @@ def _norm(text: str) -> str:
 
 
 def _slide_id(slide, known):
-    names = [split_name(shape.name) for shape in slide.shapes]
+    names = [split_name(shape.name) for shape in all_shapes(slide.shapes)]
     counts = Counter(parts[0] for parts in names if parts and parts[0] in known)
     return counts.most_common(1)[0][0] if counts else None
 
@@ -37,21 +37,26 @@ def diff(pptx_path: Path, deck: dict) -> list:
     changes, positions = [], {}
 
     for number, slide in enumerate(prs.slides, start=1):
-        if any(shape.name.startswith("_references:") for shape in slide.shapes):
+        if any(shape.name.startswith("_references:") for shape in all_shapes(slide.shapes)):
             continue
         sid = _slide_id(slide, specs)
         if sid in positions:
-            text = "\n".join(shape.text_frame.text for shape in slide.shapes if shape.has_text_frame).strip()
+            text = "\n".join(shape.text_frame.text for shape in all_shapes(slide.shapes) if shape.has_text_frame).strip()
             changes.append(Change(f"slide{number}", "", "", f"[{sid} 복제] {text}", "added"))
             continue
         if sid is None:
-            text = "\n".join(shape.text_frame.text for shape in slide.shapes if shape.has_text_frame).strip()
+            text = "\n".join(shape.text_frame.text for shape in all_shapes(slide.shapes) if shape.has_text_frame).strip()
             changes.append(Change(f"slide{number}", "", "", text, "added"))
             continue
         positions[sid] = number
         expected = {field: _norm(text) for field, text in text_fields(specs[sid])}
         expected["notes"] = _norm(specs[sid].get("notes", ""))
+        label = next((shape for shape in all_shapes(slide.shapes) if shape.name == f"{sid}:_section"), None)
+        if specs[sid].get("section") and label is not None:
+            expected["section"] = _norm(specs[sid]["section"])
         actual = {field: _norm(text) for owner, field, text in read_fields(slide) if owner == sid}
+        if "section" in expected:
+            actual["section"] = _norm(label.text_frame.text)
         actual["notes"] = _norm(slide.notes_slide.notes_text_frame.text) if slide.has_notes_slide else ""
         for field in list(expected) + [field for field in actual if field not in expected]:
             before, after = expected.get(field), actual.get(field)
@@ -61,7 +66,7 @@ def diff(pptx_path: Path, deck: dict) -> list:
                 changes.append(Change(sid, field, before, "", "removed"))
             elif before != after:
                 changes.append(Change(sid, field, before, after, "changed"))
-        for shape in slide.shapes:
+        for shape in all_shapes(slide.shapes):
             parts = split_name(shape.name)
             foreign = parts and parts[0] != sid and not parts[1].startswith("_")
             if (not parts or foreign) and shape.has_text_frame and shape.text_frame.text.strip():

@@ -140,7 +140,7 @@ python scripts/run_plugin_tests.py
 
 `run_plugin_tests.py`는 `tests/` 폴더가 있는 플러그인마다 그 플러그인의 `requirements.txt`를 설치하고 테스트를 실행합니다. pip는 PC의 전역 설정을 따르므로 사내 패키지 프록시를 쓰는 PC에서는 그대로 프록시를 거칩니다. 패키지 저장소 주소를 저장소 파일에 넣지 마세요.
 
-Office 파일을 만드는 플러그인은 `tests/samples.py <출력 폴더>`로 샘플을 만들어 두세요. CI가 LibreOffice로 렌더링하고 [ooxml-validate](tools/ooxml-validate/)로 PowerPoint 복구 오류를 검사합니다.
+Office 파일을 만드는 플러그인은 `tests/samples.py`에 샘플 생성 코드를 두세요. `python scripts/run_plugin_tests.py --samples out/samples`가 플러그인별로 샘플을 만들며, Windows에서는 `.venv\Scripts\python.exe`, macOS에서는 `.venv/bin/python`으로 실행합니다. CI가 LibreOffice로 렌더링하고 [ooxml-validate](tools/ooxml-validate/)로 PowerPoint 복구 오류를 검사합니다.
 
 GitHub Actions는 Windows와 macOS에서 위 구조 검사와 단위 테스트를 실행합니다. **CI 통과만으로 실제 스킬 동작이 검증되지는 않습니다.** 코드를 검토한 뒤 두 OS에서 각각 `copilot --plugin-dir ./labs/my-plugin`으로 새 세션을 열고 다음을 확인하세요.
 

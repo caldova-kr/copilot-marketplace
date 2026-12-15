@@ -5,13 +5,22 @@ using DocumentFormat.OpenXml.Validation;
 // Validates Office files with the Open XML SDK, the same schema rules PowerPoint uses
 // before it offers to "repair" a file.
 string[] extensions = [".pptx", ".docx", ".xlsx"];
-var files = args
-    .SelectMany(arg => Directory.Exists(arg)
-        ? Directory.EnumerateFiles(arg, "*.*", SearchOption.AllDirectories)
-            .Where(file => extensions.Contains(Path.GetExtension(file).ToLowerInvariant()))
-        : [arg])
-    .Order()
-    .ToList();
+List<string> files;
+try
+{
+    files = args
+        .SelectMany(arg => Directory.Exists(arg)
+            ? Directory.EnumerateFiles(arg, "*.*", SearchOption.AllDirectories)
+                .Where(file => extensions.Contains(Path.GetExtension(file).ToLowerInvariant()))
+            : [arg])
+        .Order()
+        .ToList();
+}
+catch (Exception error) when (error is UnauthorizedAccessException or IOException)
+{
+    Console.Error.WriteLine($"FAIL 파일 목록을 읽지 못했습니다: {error.Message}");
+    return 1;
+}
 
 if (files.Count == 0)
 {

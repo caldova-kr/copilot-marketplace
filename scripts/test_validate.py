@@ -100,7 +100,7 @@ class MarketplaceTest(unittest.TestCase):
         folder = self.write_skill(self.plugin, body="line\n" * 501)
         with self.assertRaisesRegex(ValueError, "500"):
             validate(self.root)
-        self.write_skill(self.plugin, body="line\n" * 499)
+        self.write_skill(self.plugin, body="line\n" * 500)
         validate(self.root)
         self.assertTrue(folder.exists())
 

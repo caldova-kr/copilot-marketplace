@@ -1,3 +1,6 @@
+from pptx.enum.shapes import MSO_SHAPE_TYPE
+
+
 def split_name(name: str):
     """Return (slide_id, field) for generated shapes, or None for unmanaged shapes."""
     if ":" not in name:
@@ -6,10 +9,19 @@ def split_name(name: str):
     return slide_id, field
 
 
+def all_shapes(shapes):
+    """Shapes in order, looking inside groups made in PowerPoint."""
+    for shape in shapes:
+        if shape.shape_type == MSO_SHAPE_TYPE.GROUP:
+            yield from all_shapes(shape.shapes)
+        else:
+            yield shape
+
+
 def read_fields(slide) -> list:
     """(slide_id, field, text) for every managed text shape on a slide, in shape order."""
     fields = []
-    for shape in slide.shapes:
+    for shape in all_shapes(slide.shapes):
         parts = split_name(shape.name)
         if not parts or parts[1].startswith("_"):
             continue

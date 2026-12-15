@@ -57,7 +57,7 @@ def resolve(deck: dict, template=None) -> dict:
     if name not in presets():
         raise DeckError(f"preset: {name}은(는) 없는 프리셋입니다. {', '.join(presets())} 중에서 고르세요.")
     base = yaml.safe_load((PRESETS / f"{name}.yaml").read_text(encoding="utf-8"))
-    theme = deck.get("theme") or {}
+    theme = {} if deck.get("theme") is None else deck["theme"]
     if not isinstance(theme, dict):
         raise DeckError("theme: font, sizes, colors, background 매핑이 필요합니다.")
     unknown = set(theme) - {"font", "sizes", "colors", "background"}
@@ -68,7 +68,7 @@ def resolve(deck: dict, template=None) -> dict:
         raise DeckError("theme.font: 글꼴 이름 하나가 필요합니다.")
     result = {"font": font, "layout": {"frame": "none", **base["layout"]}}
     for key, limit in (("sizes", "제목·본문·캡션 3단계"), ("colors", "text·muted·accent 3색")):
-        section = theme.get(key) or {}
+        section = {} if theme.get(key) is None else theme[key]
         if not isinstance(section, dict) or set(section) - set(base[key]):
             raise DeckError(f"theme.{key}: {limit}만 지정할 수 있습니다 ({', '.join(base[key])}).")
         inherited = {k: v for k, v in (template_colors(template) if template is not None else {}).items() if k in base[key]}

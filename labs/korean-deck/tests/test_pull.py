@@ -35,12 +35,31 @@ class PullTest(DeckCase):
         edited = self.dir / "PowerPoint 수정본.pptx"
         prs.save(str(edited))
 
-        found = {(c.kind, c.slide_id, c.field, c.before, c.after) for c in pull.diff(edited, deck)}
-        self.assertLessEqual({("changed", "pts", "title", "주요 기능", "핵심 기능"),
-                              ("changed", "crd", "notes", "구성 요소 네 가지입니다.", "카드 두 장으로 구성 요소를 설명합니다."),
-                              ("removed", "tbl", "", "요금 플랜", "")}, found)
-        self.assertNotIn(("changed", "cmp", "title", "AKS 비교", "복제 슬라이드"), found)
-        self.assertTrue(any(kind == "added" and "복제 슬라이드" in after for kind, _, _, _, after in found))
+        changes = [(c.kind, c.slide_id, c.field, c.before, c.after) for c in pull.diff(edited, deck)]
+        duplicate = [change for change in changes if change[0] == "added"]
+        self.assertEqual(len(duplicate), 1)
+        self.assertEqual(duplicate[0][:4], ("added", f"slide{len(prs.slides)}", "", ""))
+        self.assertTrue(duplicate[0][4].startswith("[cmp 복제] "))
+        self.assertCountEqual([change for change in changes if change[0] != "added"], [
+            ("changed", "pts", "title", "주요 기능", "핵심 기능"),
+            ("changed", "crd", "notes", "구성 요소 네 가지입니다.", "카드 두 장으로 구성 요소를 설명합니다."),
+            ("removed", "tbl", "", "요금 플랜", ""),
+        ])
+
+    def test_grouped_shapes_and_section_labels(self):
+        path = self.write(all_kinds_deck(self.dir))
+        deck = model.load_deck(path)
+        out = self.dir / "out.pptx"
+        build.build(deck, path, out)
+        prs = Presentation(str(out))
+        slide = prs.slides[2]
+        group = slide.shapes.add_group_shape([item for item in slide.shapes if item.name.startswith("pts:items")])
+        group.name = "그룹 1"
+        shape(slide, "pts:_section").text_frame.paragraphs[0].runs[0].text = "소개"
+        edited = self.dir / "그룹.pptx"
+        prs.save(str(edited))
+        self.assertEqual([(c.kind, c.slide_id, c.field, c.before, c.after) for c in pull.diff(edited, deck)],
+                         [("changed", "pts", "section", "개요", "소개")])
 
 
 if __name__ == "__main__":

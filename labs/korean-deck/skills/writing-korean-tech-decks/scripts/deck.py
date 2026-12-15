@@ -4,6 +4,7 @@ import argparse
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -76,14 +77,20 @@ def cmd_render(args) -> int:
         print("LibreOffice가 없어 렌더링하지 못했습니다. PowerPoint에서 직접 확인하세요.", file=sys.stderr)
         return 2
     out_dir = pptx.parent / "render"
-    for old in out_dir.glob("slide-*.png"):
-        old.unlink()
-    pdf = render.to_pdf(pptx, out_dir, soffice)
+    out_dir.mkdir(exist_ok=True)
+    # Convert into a scratch folder so a failed run keeps the previous images.
+    with tempfile.TemporaryDirectory(dir=out_dir) as scratch:
+        pdf = render.to_pdf(pptx, Path(scratch), soffice)
+        if shutil.which("pdftoppm"):
+            subprocess.run(["pdftoppm", "-png", "-r", "80", str(pdf), str(Path(scratch) / "slide")], check=True)
+        for old in list(out_dir.glob("slide-*.png")) + [out_dir / pdf.name]:
+            old.unlink(missing_ok=True)
+        for made in Path(scratch).iterdir():
+            made.replace(out_dir / made.name)
     if shutil.which("pdftoppm"):
-        subprocess.run(["pdftoppm", "-png", "-r", "80", str(pdf), str(out_dir / "slide")], check=True)
         print(f"슬라이드 이미지: {out_dir}")
     else:
-        print(f"PDF: {pdf}")
+        print(f"PDF: {out_dir / pdf.name}")
     print("참고: LibreOffice에 없는 글꼴은 다른 글꼴로 대체되어 보일 수 있습니다.")
     return 0
 

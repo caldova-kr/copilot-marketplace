@@ -68,4 +68,11 @@ def to_pdf(pptx: Path, out_dir: Path, soffice: str) -> Path:
 
 
 def page_count(pdf: Path) -> int:
-    return len(re.findall(rb"/Type\s*/Page(?![a-zA-Z])", Path(pdf).read_bytes()))
+    """Leaf count of the page tree root (/Type /Pages without a /Parent), as LibreOffice writes it."""
+    data = Path(pdf).read_bytes()
+    for body in re.findall(rb"<<((?:(?!>>).)*?/Type\s*/Pages\b.*?)>>", data, re.S):
+        if b"/Parent" not in body:
+            found = re.search(rb"/Count\s+(\d+)", body)
+            if found:
+                return int(found.group(1))
+    raise RuntimeError(f"{pdf}: PDF 페이지 트리를 찾지 못했습니다.")

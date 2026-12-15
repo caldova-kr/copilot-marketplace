@@ -144,6 +144,12 @@ def _validate_slide(slide, where, errors):
             slide["items"] = _texts(slide["items"], f"{where}.items", errors, maximum=3)
 
 
+def _given(deck: dict, key: str, default):
+    """Only a missing or null key falls back to the default; other wrong types still fail validation."""
+    value = deck.get(key)
+    return default if value is None else value
+
+
 def load_deck(path: Path) -> dict:
     path = Path(path)
     deck = read_yaml(path)
@@ -152,8 +158,10 @@ def load_deck(path: Path) -> dict:
     errors = []
     for key in ("id", "title"):
         deck[key] = _text(deck.get(key), key, errors)
+    if deck["id"] and not ID_RE.fullmatch(deck["id"]):
+        errors.append("id: 출력 파일 이름에 쓰이므로 영문, 숫자, -, _ 만 쓸 수 있습니다.")
     deck["version"] = _text(deck.get("version", "0.1.0"), "version", errors)
-    language = deck.get("language") or {}
+    language = _given(deck, "language", {})
     if not isinstance(language, dict):
         errors.append("language: slides, notes 매핑이 필요합니다.")
         language = {}
@@ -168,7 +176,7 @@ def load_deck(path: Path) -> dict:
     deck["sharing"] = deck.get("sharing", "external")
     if deck["sharing"] not in ("internal", "external"):
         errors.append("sharing: internal(사내 전용) 또는 external(외부 공유)이어야 합니다.")
-    sources = deck.get("sources") or {}
+    sources = _given(deck, "sources", {})
     if not isinstance(sources, dict):
         errors.append("sources: 출처 id별 title, url 매핑이 필요합니다.")
         sources = {}
@@ -176,12 +184,12 @@ def load_deck(path: Path) -> dict:
         if not isinstance(source, dict) or not source.get("title"):
             errors.append(f"sources.{key}: title이 필요합니다.")
     deck["sources"] = sources
-    deck["sections"] = _texts(deck.get("sections") or [], "sections", errors, minimum=0)
+    deck["sections"] = _texts(_given(deck, "sections", []), "sections", errors, minimum=0)
     if len(set(deck["sections"])) != len(deck["sections"]):
         errors.append("sections: 같은 섹션 이름이 중복됩니다.")
-    style = deck.get("style") or []
+    style = _given(deck, "style", [])
     deck["style"] = _texts(style, "style", errors, minimum=0)
-    glossary = deck.get("glossary") or []
+    glossary = _given(deck, "glossary", [])
     if not isinstance(glossary, list):
         errors.append("glossary: 목록이 필요합니다.")
         glossary = []
@@ -197,7 +205,7 @@ def load_deck(path: Path) -> dict:
             errors.append(f"{where}: 매핑이 필요합니다.")
             continue
         slide_id = slide.get("id")
-        if not isinstance(slide_id, str) or not ID_RE.match(slide_id):
+        if not isinstance(slide_id, str) or not ID_RE.fullmatch(slide_id):
             errors.append(f"{where}.id: 영문, 숫자, -, _ 로 된 id가 필요합니다.")
         elif slide_id in seen:
             errors.append(f"{where}.id: 중복된 id {slide_id}")

@@ -2,7 +2,7 @@ import unittest
 
 from helpers import DeckCase, base_deck, points, write_png
 
-from deckkit import check_source, model, rules
+from deckkit import check_source, model, rules, theme
 
 
 class SourceCheckTest(DeckCase):
@@ -22,14 +22,17 @@ class SourceCheckTest(DeckCase):
     def test_broken_images_unknown_sources_and_internal_material_are_errors(self):
         write_png(self.dir / "assets" / "ok.png", 40, 20)
         (self.dir / "assets" / "arch.svg").write_text("<svg/>", encoding="utf-8")
-        sources = {"eng": {"title": "Event Hubs 운영 가이드", "url": "https://eng.ms/docs/example"}}
+        sources = {"eng": {"title": "Event Hubs 운영 가이드", "url": "https://eng.ms/docs/example"},
+                   "port": {"title": "운영 가이드", "url": "https://eng.ms:443/docs?x=1"},
+                   "sub": {"title": "서비스 문서", "url": "https://Docs.Eng.MS#top"}}
         deck = base_deck(
             {"id": "i1", "kind": "image", "title": "구성도", "image": "assets/arch.svg", "own": True, "notes": "구성도입니다."},
             {"id": "i2", "kind": "image", "title": "흐름도", "image": "assets/none.png", "sources": ["unknown"], "notes": "흐름입니다."},
-            points("s01", "운영 기준", sources=["eng"]), sources=sources)
+            points("s01", "운영 기준", sources=["eng"]), points("s02", "운영 절차", sources=["port"]),
+            points("s03", "서비스 구성", sources=["sub"]), sources=sources)
         errors = {(rule, sid) for level, rule, sid in self.findings(deck) if level == "error"}
         self.assertEqual(errors, {("image-format", "i1"), ("image-missing", "i2"), ("source-unknown", "i2"),
-                                  ("internal-source", "s01")})
+                                  ("internal-source", "s01"), ("internal-source", "s02"), ("internal-source", "s03")})
         deck["sharing"] = "internal"
         self.assertNotIn("internal-source", {rule for _, rule, _ in self.findings(deck)})
 
@@ -39,9 +42,21 @@ class SourceCheckTest(DeckCase):
             base_deck({"id": "s01", "kind": "poster", "title": "개요"}),
             base_deck({"id": "s01", "kind": "cards", "title": "구성", "cards": [{"title": "하나"}]}),
             base_deck(points("s 01", "개요")),
+            base_deck(points("s01\n", "개요")),
+            base_deck(id="../../existing"),
+            base_deck(language=[]),
+            base_deck(sources=""),
+            base_deck(glossary=False),
         ]):
             with self.subTest(index), self.assertRaises(model.DeckError):
                 model.load_deck(self.write(deck))
+        with self.assertRaises(model.DeckError):
+            theme.resolve(model.load_deck(self.write(base_deck(theme=[]))))
+        (self.dir / "bad-scope.yaml").write_text("rules:\n  - {id: x, pattern: x, scope: 1}\n", encoding="utf-8")
+        for style in (["missing.yaml"], ["bad-scope.yaml"]):
+            with self.subTest(style=style), self.assertRaises(model.DeckError):
+                path = self.write(base_deck(style=style))
+                rules.load_rules(path, model.load_deck(path))
         missing_style = self.write(base_deck(style=["missing.yaml"]))
         with self.assertRaises(model.DeckError):
             rules.load_rules(missing_style, model.load_deck(missing_style))

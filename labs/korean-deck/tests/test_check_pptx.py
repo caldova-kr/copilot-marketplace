@@ -37,7 +37,21 @@ class PptxCheckTest(DeckCase):
             run = shape(prs.slides[2], "pts:title").text_frame.paragraphs[0].runs[0]
             run.font.name, run.font.size, run.font.color.rgb = "Arial", Pt(13), RGBColor(0xFF, 0x00, 0x00)
 
+        def move_group_off_slide(prs):
+            slide = prs.slides[3]
+            group = slide.shapes.add_group_shape([item for item in slide.shapes if item.name.startswith("crd:")])
+            group.left = prs.slide_width - Inches(1)
+
+        def crop_away(prs):
+            shape(prs.slides[6], "img:image").crop_left = 1.0
+
+        def tall_cell(prs):
+            cell = shape(prs.slides[7], "tbl:table").table.cell(1, 1)
+            cell.text_frame.paragraphs[0].text = "사용량 기반\v초당 과금\v요청 수 과금\v무료 제공량"
+
         cases = [(squeeze_title, "error", "text-overflow"), (push_off_slide, "error", "off-slide"),
+                 (move_group_off_slide, "error", "off-slide"), (crop_away, "error", "image-cropped"),
+                 (tall_cell, "error", "text-overflow"),
                  (stretch_image, "error", "image-distorted"), (overlap, "error", "overlap"),
                  (recolor, "warn", "font-contract")]
         self.assertEqual([f for f in check_pptx.check(out, deck) if f.level == "error"], [])
