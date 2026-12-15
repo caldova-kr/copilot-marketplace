@@ -1,8 +1,12 @@
+import copy
 import unittest
 import zipfile
 
 from lxml import etree
 from pptx import Presentation
+from pptx.dml.color import RGBColor
+from pptx.enum.shapes import PP_PLACEHOLDER
+from pptx.oxml.ns import qn
 from pptx.util import Inches
 
 from helpers import DeckCase, all_kinds_deck
@@ -58,8 +62,19 @@ class BuildTest(DeckCase):
         layout_ids.remove(walk_in)
         layout_ids.insert(0, walk_in)
         template.part._element.append(etree.fromstring(SECTIONS))
+        # Only the notes body is missing; the slide image placeholder stays.
         for placeholder in list(template.notes_master.placeholders):
-            placeholder._element.getparent().remove(placeholder._element)
+            if placeholder.placeholder_format.type == PP_PLACEHOLDER.BODY:
+                body_id = placeholder.shape_id
+                placeholder._element.getparent().remove(placeholder._element)
+        decoration = copy.deepcopy(next(iter(template.notes_master.placeholders))._element)
+        decoration.nvSpPr.nvPr.remove(decoration.nvSpPr.nvPr.ph)
+        decoration.nvSpPr.cNvPr.set("id", str(body_id))
+        template.notes_master.shapes._spTree.append(decoration)
+        # The cover layout carries its own background (a stock photo in real templates).
+        cover_layout = template.slide_layouts[1]
+        cover_layout.background.fill.solid()
+        cover_layout.background.fill.fore_color.rgb = RGBColor(0x12, 0x34, 0x56)
         template.save(str(self.dir / "base.pptx"))
         with zipfile.ZipFile(self.dir / "base.pptx") as src, zipfile.ZipFile(self.dir / "회사 템플릿.potx", "w") as dst:
             for item in src.infolist():
@@ -68,15 +83,31 @@ class BuildTest(DeckCase):
                     data = data.replace(b"presentation.main+xml", b"template.main+xml")
                 dst.writestr(item, data)
 
-        deck, prs, out = self.build(all_kinds_deck(self.dir, template="회사 템플릿.potx"))
+        deck, prs, out = self.build(all_kinds_deck(self.dir, template="회사 템플릿.potx", preset="architecture"))
         self.assertEqual(prs.slides[0].slide_layout.name, "제목 슬라이드")
         self.assertEqual({ph.name for ph in prs.slides[0].placeholders}, {"cover:title", "cover:subtitle"})
         self.assertEqual(prs.slides[2].slide_layout.name, "제목만")
         self.assertEqual(prs.slides[2].notes_slide.notes_text_frame.text, deck["slides"][2]["notes"])
+        self.assertIsNone(prs.slides[0]._element.cSld.bg)
+        notes_master = prs.notes_master
+        kinds = [ph.placeholder_format.type for ph in notes_master.placeholders]
+        self.assertEqual(kinds.count(PP_PLACEHOLDER.SLIDE_IMAGE), 1)
+        ids = [node.get("id") for node in notes_master._element.iter(qn("p:cNvPr"))]
+        self.assertEqual(len(ids), len(set(ids)))
         with zipfile.ZipFile(out) as package:
             self.assertNotIn("sectionLst", package.read("ppt/presentation.xml").decode("utf-8"))
             self.assertIn(b"presentation.main+xml", package.read("[Content_Types].xml"))
         self.assert_clean(deck, out)
+
+    def test_dark_session_panels_stay_readable(self):
+        deck, prs, out = self.build(all_kinds_deck(self.dir, preset="session",
+                                                   theme={"colors": {"text": "FFFFFF"}, "background": "000000"}))
+        card = next(item for item in prs.slides[3].shapes if item.name == "crd:_card.0")
+        self.assertNotEqual(str(card.fill.fore_color.rgb), "FFFFFF")
+        table = next(item for item in prs.slides[7].shapes if item.name == "tbl:table").table
+        for row in range(1, len(table.rows)):
+            fill = table.cell(row, 0).fill
+            self.assertFalse(fill.type == 1 and str(fill.fore_color.rgb) == "FFFFFF")
 
     def test_dark_template_text_stays_readable(self):
         template = Presentation()

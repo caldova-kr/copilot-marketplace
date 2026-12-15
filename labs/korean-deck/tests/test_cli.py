@@ -45,6 +45,10 @@ class CliTest(DeckCase):
         self.assertEqual(code, 0, err)
         self.assertNotIn("Traceback", err)
         self.assertIn("제목이 문장", out)
+        bad_theme = self.write(base_deck(points("s01", "주요 기능"), theme=[]), name="theme.yaml")
+        code, _, err = self.run_cli("check", bad_theme)
+        self.assertEqual(code, 2)
+        self.assertIn("theme", err)
         broken = self.dir / "broken.yaml"
         broken.write_text("slides: [", encoding="utf-8")
         code, _, err = self.run_cli("check", broken)

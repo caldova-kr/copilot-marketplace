@@ -42,12 +42,14 @@ def _open_template(path: Path):
 def _ensure_notes_body(prs):
     # Notes slides copy their placeholders from the notes master; some event templates ship it empty.
     master = prs.notes_master
-    if any(ph.placeholder_format.type == PP_PLACEHOLDER.BODY for ph in master.placeholders):
-        return
-    default = CT_NotesMaster.new_default()
-    for sp in default.cSld.spTree.iterchildren(qn("p:sp")):
+    present = {ph.placeholder_format.type for ph in master.placeholders}
+    wanted = {"sldImg": PP_PLACEHOLDER.SLIDE_IMAGE, "body": PP_PLACEHOLDER.BODY}
+    next_id = max([int(node.get("id")) for node in master._element.iter(qn("p:cNvPr"))] + [0]) + 1
+    for sp in CT_NotesMaster.new_default().cSld.spTree.iterchildren(qn("p:sp")):
         ph = sp.find(".//" + qn("p:ph"))
-        if ph is not None and ph.get("type") in ("sldImg", "body"):
+        if ph is not None and ph.get("type") in wanted and wanted[ph.get("type")] not in present:
+            sp.find(".//" + qn("p:cNvPr")).set("id", str(next_id))
+            next_id += 1
             master.shapes._spTree.append(sp)
 
 
@@ -108,8 +110,9 @@ class Painter:
 
     # -- text primitives -------------------------------------------------
     def color(self, name):
-        if name == "white":
-            return "FFFFFF"
+        if name == "panel":
+            # White panels on light themes; on dark themes panels take the slide background so text stays readable.
+            return "FFFFFF" if _contrast("FFFFFF", self.theme["colors"]["text"]) >= 4.5 else self.theme["background"]
         return self.theme["background"] if name == "background" else self.theme["colors"][name]
 
     def style(self, run, size="body", color="text", bold=False):
@@ -194,7 +197,7 @@ class Painter:
         self.rect(slide, f"{sid}:_footer", (0, self.height - FOOTER, self.width, FOOTER), "text")
 
     def outline(self, slide, name, box):
-        shape = self.rect(slide, name, box, "white")
+        shape = self.rect(slide, name, box, "panel")
         shape.line.color.rgb = RGBColor.from_string(self.theme["colors"]["muted"])
         shape.line.width = Pt(0.75)
         return shape
@@ -318,8 +321,9 @@ class Painter:
     # -- kinds --------------------------------------------------------------
     def add(self, spec):
         kind = spec["kind"]
-        dark = (kind == "cover" and self.theme["layout"]["cover"] == "dark") or (
-            kind == "section" and self.theme["layout"]["dividers"] == "dark")
+        # Templates keep their own cover and divider backgrounds (e.g. stock photos) and theme text colors.
+        dark = not self.templated and ((kind == "cover" and self.theme["layout"]["cover"] == "dark") or (
+            kind == "section" and self.theme["layout"]["dividers"] == "dark"))
         slide = self.new_slide(self.cover_layout if kind == "cover" else self.title_layout,
                                self.theme["colors"]["text"] if dark else None)
         self.dark = dark
@@ -556,7 +560,7 @@ class Painter:
                 if header or row_index % 2 == 0:
                     self.tint(cell.fill, ("text" if self.grid else "soft") if header else "surface")
                 elif self.grid:
-                    self.tint(cell.fill, "white")
+                    self.tint(cell.fill, "panel")
                 else:
                     cell.fill.background()
                 cell.vertical_anchor = MSO_ANCHOR.MIDDLE

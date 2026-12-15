@@ -21,6 +21,15 @@ def _norm(text: str) -> str:
     return text.replace("\r\n", "\n").replace("\v", "\n").strip()
 
 
+def _shape_text(shape) -> str:
+    if shape.has_text_frame:
+        return _norm(shape.text_frame.text)
+    if getattr(shape, "has_table", False) and shape.has_table:
+        rows = ["\t".join(cell.text_frame.text for cell in row.cells) for row in shape.table.rows]
+        return _norm("\n".join(rows))
+    return ""
+
+
 def _slide_id(slide, known):
     names = [split_name(shape.name) for shape in all_shapes(slide.shapes)]
     counts = Counter(parts[0] for parts in names if parts and parts[0] in known)
@@ -69,8 +78,10 @@ def diff(pptx_path: Path, deck: dict) -> list:
         for shape in all_shapes(slide.shapes):
             parts = split_name(shape.name)
             foreign = parts and parts[0] != sid and not parts[1].startswith("_")
-            if (not parts or foreign) and shape.has_text_frame and shape.text_frame.text.strip():
-                changes.append(Change(sid, shape.name, "", _norm(shape.text_frame.text), "added"))
+            if not parts or foreign:
+                text = _shape_text(shape)
+                if text:
+                    changes.append(Change(sid, shape.name, "", text, "added"))
 
     for spec in deck["slides"]:
         if spec["id"] not in positions:

@@ -2,6 +2,7 @@ import copy
 import unittest
 
 from pptx import Presentation
+from pptx.util import Inches
 
 from helpers import DeckCase, all_kinds_deck
 
@@ -55,11 +56,14 @@ class PullTest(DeckCase):
         slide = prs.slides[2]
         group = slide.shapes.add_group_shape([item for item in slide.shapes if item.name.startswith("pts:items")])
         group.name = "그룹 1"
+        table = prs.slides[3].shapes.add_table(1, 2, Inches(1), Inches(6), Inches(4), Inches(0.5)).table
+        table.cell(0, 0).text, table.cell(0, 1).text = "추가 표", "새 내용"
         shape(slide, "pts:_section").text_frame.paragraphs[0].runs[0].text = "소개"
         edited = self.dir / "그룹.pptx"
         prs.save(str(edited))
-        self.assertEqual([(c.kind, c.slide_id, c.field, c.before, c.after) for c in pull.diff(edited, deck)],
-                         [("changed", "pts", "section", "개요", "소개")])
+        changes = [(c.kind, c.slide_id, c.field, c.before, c.after) for c in pull.diff(edited, deck)]
+        self.assertEqual(changes[0], ("changed", "pts", "section", "개요", "소개"))
+        self.assertEqual([(kind, sid, after) for kind, sid, _, _, after in changes[1:]], [("added", "crd", "추가 표\t새 내용")])
 
 
 if __name__ == "__main__":

@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from deckkit import build, check_pptx, check_source, model, pull, render, rules  # noqa: E402
+from deckkit import build, check_pptx, check_source, model, pull, render, rules, theme  # noqa: E402
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "assets" / "example-deck.yaml"
 
@@ -25,6 +25,7 @@ def report(findings) -> int:
 def load(path):
     deck_path = Path(path)
     deck = model.load_deck(deck_path)
+    theme.resolve(deck)  # preset and theme errors surface at check time, not only at build
     return deck_path, deck, rules.load_rules(deck_path, deck)
 
 
