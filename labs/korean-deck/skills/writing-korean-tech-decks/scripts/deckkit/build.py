@@ -373,7 +373,7 @@ class Painter:
         if title is not None:
             self.header(slide, spec, "background" if self.dark else "text")
             return
-        if self.centered:
+        if self.centered or (self.theme["layout"]["motif"] == "pixels" and not self.templated):
             self.text(slide, f"{sid}:title", (self.margin, Inches(2.6), self.width - 2 * self.margin, Inches(1.2)),
                       spec["title"], MSO_ANCHOR.MIDDLE, size="title", bold=True, align=PP_ALIGN.CENTER)
             return
