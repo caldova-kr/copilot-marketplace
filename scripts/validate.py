@@ -1,5 +1,6 @@
 import json
 import re
+import sys
 from pathlib import Path
 
 import yaml
@@ -91,6 +92,9 @@ def validate(root: Path):
 
 
 if __name__ == "__main__":
+    # Windows runners can default to cp1252 when output is redirected.
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
     try:
         validate(Path(__file__).resolve().parents[1])
     except (OSError, ValueError) as error:
