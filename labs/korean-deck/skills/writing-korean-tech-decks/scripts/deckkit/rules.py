@@ -67,6 +67,8 @@ def load_rules(deck_path: Path, deck: dict) -> dict:
     levels, patterns = dict(CHECKS), []
     for rule_id, rule in merged.items():
         level = rule.get("level", "warn")
+        if level is False:  # YAML 1.1 reads an unquoted `off` as false
+            level = "off"
         if level not in LEVELS:
             raise DeckError(f"규칙 {rule_id}: level은 error, warn, off 중 하나여야 합니다.")
         if "pattern" not in rule:
@@ -74,6 +76,8 @@ def load_rules(deck_path: Path, deck: dict) -> dict:
                 raise DeckError(f"규칙 {rule_id}: pattern이 필요합니다.")
             levels[rule_id] = level
             continue
+        if rule_id in CHECKS:
+            raise DeckError(f"규칙 {rule_id}: 기본 검사와 같은 id입니다. 수준만 바꿀 때는 pattern 없이 level만 적습니다.")
         scope = rule.get("scope", "all")
         scope = [scope] if isinstance(scope, str) else scope
         if not isinstance(scope, list) or not scope or any(item not in SCOPES for item in scope):

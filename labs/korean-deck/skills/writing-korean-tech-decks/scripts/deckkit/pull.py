@@ -49,22 +49,22 @@ def diff(pptx_path: Path, deck: dict) -> list:
         if any(shape.name.startswith("_references:") for shape in all_shapes(slide.shapes)):
             continue
         sid = _slide_id(slide, specs)
-        if sid in positions:
-            text = "\n".join(shape.text_frame.text for shape in all_shapes(slide.shapes) if shape.has_text_frame).strip()
-            changes.append(Change(f"slide{number}", "", "", f"[{sid} 복제] {text}", "added"))
-            continue
-        if sid is None:
-            text = "\n".join(shape.text_frame.text for shape in all_shapes(slide.shapes) if shape.has_text_frame).strip()
-            changes.append(Change(f"slide{number}", "", "", text, "added"))
+        if sid in positions or sid is None:
+            text = "\n".join(filter(None, (_shape_text(shape) for shape in all_shapes(slide.shapes))))
+            changes.append(Change(f"slide{number}", "", "", f"[{sid} 복제] {text}" if sid else text, "added"))
+            notes = _norm(slide.notes_slide.notes_text_frame.text) if slide.has_notes_slide else ""
+            if notes:
+                changes.append(Change(f"slide{number}", "notes", "", notes, "added"))
             continue
         positions[sid] = number
         expected = {field: _norm(text) for field, text in text_fields(specs[sid])}
         expected["notes"] = _norm(specs[sid].get("notes", ""))
         label = next((shape for shape in all_shapes(slide.shapes) if shape.name == f"{sid}:_section"), None)
-        if specs[sid].get("section") and label is not None:
+        # Covers and dividers never show the section label, so only content slides are compared.
+        if specs[sid].get("section") and specs[sid]["kind"] not in ("cover", "section"):
             expected["section"] = _norm(specs[sid]["section"])
         actual = {field: _norm(text) for owner, field, text in read_fields(slide) if owner == sid}
-        if "section" in expected:
+        if "section" in expected and label is not None and label.has_text_frame:
             actual["section"] = _norm(label.text_frame.text)
         actual["notes"] = _norm(slide.notes_slide.notes_text_frame.text) if slide.has_notes_slide else ""
         for field in list(expected) + [field for field in actual if field not in expected]:

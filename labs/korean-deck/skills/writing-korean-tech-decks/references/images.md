@@ -9,7 +9,7 @@
 | Microsoft Learn 문서의 그림·도식 | 개념·아키텍처 슬라이드 | 페이지 제목과 URL을 `sources`에 기록 |
 | [Azure Architecture Center](https://learn.microsoft.com/azure/architecture/) 참조 아키텍처 SVG·Visio | 아키텍처 슬라이드 | 원본 그대로, 출처 페이지 기록 |
 | 제품 아이콘: [Azure](https://learn.microsoft.com/azure/architecture/icons/), [Power Platform](https://learn.microsoft.com/power-platform/guidance/icons), [Dynamics 365](https://learn.microsoft.com/dynamics365/get-started/icons), [Entra](https://learn.microsoft.com/entra/architecture/architecture-icons), [Fabric](https://learn.microsoft.com/fabric/fundamentals/icons) | 다이어그램·구성 설명 | 변형·회전·장식용 사용 금지, 아이콘 옆에 제품명 표기. Entra 아이콘은 마케팅 자료에 쓰지 않음 |
-| [Fluent System Icons](https://github.com/microsoft/fluentui-system-icons) | 범용 픽토그램 | MIT 라이선스, `license: MIT` 기록. 제품 로고 대신 쓰지 않음 |
+| [Fluent System Icons](https://github.com/microsoft/fluentui-system-icons) | 범용 픽토그램 | MIT 라이선스. 덱을 배포할 때 저작권 고지와 MIT 허가 문구 전문을 부록 슬라이드나 함께 배포하는 LICENSE 파일에 넣음. 제품 로고 대신 쓰지 않음 |
 | PowerPoint 스톡 이미지 | 표지·마지막 장 | 아래 [표지와 마지막 장](#표지와-마지막-장) 방식으로만 사용 |
 | 오픈소스 프로젝트 이미지 | 개념 설명 | 라이선스가 허용할 때. `sources`에 `license` 기록(예: kubernetes.io 문서는 CC BY 4.0) |
 | EngHub | 사내 운영·설계 자료 | 사내 전용. 원고에 `sharing: internal` 필요 |

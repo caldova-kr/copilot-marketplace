@@ -15,7 +15,7 @@ NOUNS_ENDING_LIKE_VERBS = ("어젠다", "아젠다", "레이다", "판다", "람
 PAREN = re.compile(r"\([^)]*\)|（[^）]*）")
 TITLE_LIMIT = 20
 def _internal(url: str) -> bool:
-    host = (urlsplit(url).hostname or "").lower()
+    host = (urlsplit(url).hostname or "").lower().rstrip(".")
     return host == "eng.ms" or host.endswith(".eng.ms")
 
 
@@ -167,7 +167,8 @@ def check(deck: dict, ruleset: dict, base: Path) -> list:
             continue
         following = 0
         for later in slides[index + 1:]:
-            if later["kind"] == "section":
+            # A divider covers the slides up to the next divider or the next slide labelled with another section.
+            if later["kind"] == "section" or (later.get("section") and later["section"] != slide["title"]):
                 break
             following += 1
         if following < 2:

@@ -1,10 +1,12 @@
+import math
 import re
 from pathlib import Path
 
+from lxml import etree
 from pptx import Presentation
-from pptx.enum.dml import MSO_COLOR_TYPE
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 from pptx.enum.text import MSO_AUTO_SIZE
+from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
 
@@ -60,28 +62,67 @@ def wrap(text: str, size: int, available: float) -> list:
     return lines
 
 
-IDENTITY = (1.0, 0.0, 1.0, 0.0)
+def _identity(x, y):
+    return x, y
 
 
-def _walk(shapes, transform=IDENTITY):
-    """Yield (shape, slide-space box); group children are mapped through each group's child coordinate space."""
+def _walk(shapes, mapping=_identity):
+    """Yield (shape, slide-space bounding box, (width, height)) through group scaling and rotation."""
     for shape in shapes:
-        box = _map(transform, _box(shape))
+        left, top, width, height = _box(shape)
+        center_x, center_y = left + width / 2, top + height / 2
+        angle = math.radians(getattr(shape, "rotation", 0) or 0)
+        cos, sin = math.cos(angle), math.sin(angle)
+
+        def place(x, y, cx=center_x, cy=center_y, cos=cos, sin=sin):
+            dx, dy = x - cx, y - cy
+            return mapping(cx + dx * cos - dy * sin, cy + dx * sin + dy * cos)
+
         if shape.shape_type == MSO_SHAPE_TYPE.GROUP:
             xfrm = shape._element.grpSpPr.find(qn("a:xfrm"))
             offset, extent = xfrm.find(qn("a:chOff")), xfrm.find(qn("a:chExt"))
-            scale_x = box[2] / int(extent.get("cx")) if int(extent.get("cx")) else 1.0
-            scale_y = box[3] / int(extent.get("cy")) if int(extent.get("cy")) else 1.0
-            child = (scale_x, box[0] - int(offset.get("x")) * scale_x, scale_y, box[1] - int(offset.get("y")) * scale_y)
+            scale_x = width / int(extent.get("cx")) if int(extent.get("cx")) else 1.0
+            scale_y = height / int(extent.get("cy")) if int(extent.get("cy")) else 1.0
+
+            def child(x, y, sx=scale_x, sy=scale_y, ox=int(offset.get("x")), oy=int(offset.get("y")), l=left, t=top,
+                      place=place):
+                return place(l + (x - ox) * sx, t + (y - oy) * sy)
+
             yield from _walk(shape.shapes, child)
-        else:
-            yield shape, box
+            continue
+        corners = [place(x, y) for x, y in ((left, top), (left + width, top), (left, top + height),
+                                            (left + width, top + height))]
+        xs, ys = [x for x, _ in corners], [y for _, y in corners]
+        size = (math.dist(corners[0], corners[1]), math.dist(corners[0], corners[2]))
+        yield shape, (min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)), size
 
 
-def _map(transform, box):
-    scale_x, shift_x, scale_y, shift_y = transform
-    left, top, width, height = box
-    return left * scale_x + shift_x, top * scale_y + shift_y, width * scale_x, height * scale_y
+def _scheme(prs) -> dict:
+    """Theme colors by name, including bg1/tx1-style aliases from the master color map."""
+    master = prs.slide_masters[0]
+    theme = etree.fromstring(master.part.part_related_by(RT.THEME).blob).find(f".//{A}clrScheme")
+    colors = {}
+    for slot in theme if theme is not None else []:
+        value = next(iter(slot), None)
+        if value is not None:
+            colors[slot.tag.split("}")[1]] = (value.get("val") if value.tag == f"{A}srgbClr" else value.get("lastClr", "")).upper()
+    clr_map = master._element.find(qn("p:clrMap"))
+    for alias, target in (clr_map.attrib.items() if clr_map is not None else []):
+        if target in colors:
+            colors[alias] = colors[target]
+    return colors
+
+
+def _colors(element, scheme):
+    """(hex, is_text) for every explicit color, skipping p:style references that spPr overrides."""
+    for node in element.iter(f"{A}srgbClr", f"{A}schemeClr"):
+        ancestors = list(node.iterancestors())
+        if any(parent.tag == qn("p:style") for parent in ancestors):
+            continue
+        value = node.get("val", "")
+        value = value.upper() if node.tag == f"{A}srgbClr" else scheme.get(value)
+        if value:
+            yield value, any(parent.tag.endswith(("}rPr", "}defRPr", "}endParaRPr")) for parent in ancestors)
 
 
 def _frames(shape):
@@ -116,6 +157,7 @@ def check(pptx_path: Path, deck=None) -> list:
 
     findings = []
     seen = set()
+    scheme = _scheme(prs)
 
     def add(level, rule, slide_id, field, message, suggest=""):
         key = (rule, slide_id, field)
@@ -125,12 +167,12 @@ def check(pptx_path: Path, deck=None) -> list:
 
     for number, slide in enumerate(prs.slides, start=1):
         placed = []
-        for shape, box in _walk(slide.shapes):
+        for shape, box, (width, height) in _walk(slide.shapes):
             parts = split_name(shape.name)
             slide_id, field = parts if parts else (f"slide{number}", shape.name)
-            left, top, width, height = box
-            if (left < -TOLERANCE or top < -TOLERANCE or left + width > prs.slide_width + TOLERANCE
-                    or top + height > prs.slide_height + TOLERANCE):
+            left, top = box[0], box[1]
+            if (left < -TOLERANCE or top < -TOLERANCE or left + box[2] > prs.slide_width + TOLERANCE
+                    or top + box[3] > prs.slide_height + TOLERANCE):
                 add("error", "off-slide", slide_id, field, "도형이 슬라이드 밖으로 나갑니다.")
 
             if shape.is_placeholder and shape.has_text_frame and not shape.text_frame.text.strip():
@@ -146,10 +188,11 @@ def check(pptx_path: Path, deck=None) -> list:
                 placed.append((slide_id, field, box, shape.name))
 
             if contract:
-                for node in shape._element.iter(f"{A}srgbClr"):
-                    text_color = any(parent.tag.endswith(("}rPr", "}defRPr", "}endParaRPr")) for parent in node.iterancestors())
-                    if not text_color and node.get("val", "").upper() not in contract["colors"] | {"FFFFFF"}:
-                        add("warn", "fill-contract", slide_id, field, f"테마 3색 밖의 채우기·선 색입니다: {node.get('val')}",
+                for value, text_color in _colors(shape._element, scheme):
+                    if text_color and value not in contract["colors"]:
+                        add("warn", "color-contract", slide_id, field, f"테마에 없는 글자 색입니다: {value}")
+                    elif not text_color and value not in contract["colors"] | {"FFFFFF"}:
+                        add("warn", "fill-contract", slide_id, field, f"테마 3색 밖의 채우기·선 색입니다: {value}",
                             "theme.colors 3색과 그 연한 톤만 사용")
             has_text = False
             for frame in _frames(shape):
@@ -169,8 +212,6 @@ def check(pptx_path: Path, deck=None) -> list:
                                 add("warn", "font-contract", slide_id, field, f"테마에 없는 글꼴입니다: {font.name}")
                             if font.size and font.size not in contract["sizes"]:
                                 add("warn", "size-contract", slide_id, field, f"테마에 없는 글자 크기입니다: {font.size.pt:g}pt")
-                            if font.color and font.color.type == MSO_COLOR_TYPE.RGB and str(font.color.rgb) not in contract["colors"]:
-                                add("warn", "color-contract", slide_id, field, f"테마에 없는 글자 색입니다: {font.color.rgb}")
                 if frame.auto_size == MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE:
                     add("warn", "autofit", slide_id, field, "자동 글자 축소가 켜져 있어 크기 규칙이 흐트러집니다.", "상자를 키우거나 문구 줄이기")
             if has_text and shape.has_text_frame:

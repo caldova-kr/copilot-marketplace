@@ -102,12 +102,17 @@ class BuildTest(DeckCase):
     def test_dark_session_panels_stay_readable(self):
         deck, prs, out = self.build(all_kinds_deck(self.dir, preset="session",
                                                    theme={"colors": {"text": "FFFFFF"}, "background": "000000"}))
+        def text_color(frame):
+            return str(frame.paragraphs[0].runs[0].font.color.rgb)
+
         card = next(item for item in prs.slides[3].shapes if item.name == "crd:_card.0")
-        self.assertNotEqual(str(card.fill.fore_color.rgb), "FFFFFF")
+        title = next(item for item in prs.slides[3].shapes if item.name == "crd:cards.0.title")
+        self.assertGreaterEqual(build._contrast(str(card.fill.fore_color.rgb), text_color(title.text_frame)), 4.5)
         table = next(item for item in prs.slides[7].shapes if item.name == "tbl:table").table
         for row in range(1, len(table.rows)):
-            fill = table.cell(row, 0).fill
-            self.assertFalse(fill.type == 1 and str(fill.fore_color.rgb) == "FFFFFF")
+            cell = table.cell(row, 0)
+            background = str(cell.fill.fore_color.rgb) if cell.fill.type == 1 else "000000"
+            self.assertGreaterEqual(build._contrast(background, text_color(cell.text_frame)), 4.5)
 
     def test_dark_template_text_stays_readable(self):
         template = Presentation()

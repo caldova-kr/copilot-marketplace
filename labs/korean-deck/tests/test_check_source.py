@@ -24,15 +24,17 @@ class SourceCheckTest(DeckCase):
         (self.dir / "assets" / "arch.svg").write_text("<svg/>", encoding="utf-8")
         sources = {"eng": {"title": "Event Hubs 운영 가이드", "url": "https://eng.ms/docs/example"},
                    "port": {"title": "운영 가이드", "url": "https://eng.ms:443/docs?x=1"},
-                   "sub": {"title": "서비스 문서", "url": "https://Docs.Eng.MS#top"}}
+                   "sub": {"title": "서비스 문서", "url": "https://Docs.Eng.MS#top"},
+                   "dot": {"title": "운영 문서", "url": "https://eng.ms./docs"}}
         deck = base_deck(
             {"id": "i1", "kind": "image", "title": "구성도", "image": "assets/arch.svg", "own": True, "notes": "구성도입니다."},
             {"id": "i2", "kind": "image", "title": "흐름도", "image": "assets/none.png", "sources": ["unknown"], "notes": "흐름입니다."},
             points("s01", "운영 기준", sources=["eng"]), points("s02", "운영 절차", sources=["port"]),
-            points("s03", "서비스 구성", sources=["sub"]), sources=sources)
+            points("s03", "서비스 구성", sources=["sub"]), points("s04", "운영 문서", sources=["dot"]), sources=sources)
         errors = {(rule, sid) for level, rule, sid in self.findings(deck) if level == "error"}
         self.assertEqual(errors, {("image-format", "i1"), ("image-missing", "i2"), ("source-unknown", "i2"),
-                                  ("internal-source", "s01"), ("internal-source", "s02"), ("internal-source", "s03")})
+                                  ("internal-source", "s01"), ("internal-source", "s02"), ("internal-source", "s03"),
+                                  ("internal-source", "s04")})
         deck["sharing"] = "internal"
         self.assertNotIn("internal-source", {rule for _, rule, _ in self.findings(deck)})
 
@@ -47,21 +49,35 @@ class SourceCheckTest(DeckCase):
             base_deck(language=[]),
             base_deck(sources=""),
             base_deck(glossary=False),
+            base_deck(sources={"x": {"title": ["foo"]}}),
         ]):
             with self.subTest(index), self.assertRaises(model.DeckError):
                 model.load_deck(self.write(deck))
         with self.assertRaises(model.DeckError):
             theme.resolve(model.load_deck(self.write(base_deck(theme=[]))))
         (self.dir / "bad-scope.yaml").write_text("rules:\n  - {id: x, pattern: x, scope: 1}\n", encoding="utf-8")
-        for style in (["missing.yaml"], ["bad-scope.yaml"]):
+        (self.dir / "shadow.yaml").write_text("rules:\n  - {id: internal-source, pattern: foo, level: warn}\n", encoding="utf-8")
+        for style in (["missing.yaml"], ["bad-scope.yaml"], ["shadow.yaml"]):
             with self.subTest(style=style), self.assertRaises(model.DeckError):
                 path = self.write(base_deck(style=style))
                 rules.load_rules(path, model.load_deck(path))
+        # YAML reads an unquoted `off` as false; the documented form must still turn a check off.
+        (self.dir / "quiet.yaml").write_text("rules:\n  - {id: notes-paragraphs, level: off}\n", encoding="utf-8")
+        quiet = self.write(base_deck(points("s01", "보안", notes="보안 점검 항목입니다. " * 30), style=["quiet.yaml"]))
+        self.assertNotIn("notes-paragraphs", {f.rule for f in check_source.check(
+            model.load_deck(quiet), rules.load_rules(quiet, model.load_deck(quiet)), quiet.parent)})
         missing_style = self.write(base_deck(style=["missing.yaml"]))
         with self.assertRaises(model.DeckError):
             rules.load_rules(missing_style, model.load_deck(missing_style))
         crlf = self.write(base_deck(points("s01", "주요 기능")), newline="\r\n")
         self.assertEqual(model.load_deck(crlf)["slides"][0]["title"], "주요 기능")
+
+
+    def test_thin_section_counts_only_its_own_slides(self):
+        divider = {"id": "sec", "kind": "section", "title": "개념", "notes": "개념 부분입니다."}
+        deck = base_deck(divider, points("s01", "구성 요소", section="개념"), points("s02", "배포 흐름", section="배포"),
+                         sections=["개념", "배포"])
+        self.assertIn(("warn", "section-thin", "sec"), self.findings(deck))
 
 
 if __name__ == "__main__":

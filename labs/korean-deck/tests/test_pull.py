@@ -29,6 +29,8 @@ class PullTest(DeckCase):
         for item in source.shapes:
             duplicate.shapes._spTree.append(copy.deepcopy(item._element))
         shape(duplicate, "cmp:title").text_frame.paragraphs[0].runs[0].text = "복제 슬라이드"
+        duplicate.shapes.add_table(1, 1, Inches(1), Inches(6), Inches(3), Inches(0.5)).table.cell(0, 0).text = "새 표 내용"
+        duplicate.notes_slide.notes_text_frame.text = "복제 슬라이드 노트"
         ids = prs.slides._sldIdLst
         removed = ids[7]
         prs.part.drop_rel(removed.rId)
@@ -38,9 +40,11 @@ class PullTest(DeckCase):
 
         changes = [(c.kind, c.slide_id, c.field, c.before, c.after) for c in pull.diff(edited, deck)]
         duplicate = [change for change in changes if change[0] == "added"]
-        self.assertEqual(len(duplicate), 1)
+        self.assertEqual(len(duplicate), 2)
         self.assertEqual(duplicate[0][:4], ("added", f"slide{len(prs.slides)}", "", ""))
         self.assertTrue(duplicate[0][4].startswith("[cmp 복제] "))
+        self.assertIn("새 표 내용", duplicate[0][4])
+        self.assertEqual(duplicate[1], ("added", f"slide{len(prs.slides)}", "notes", "", "복제 슬라이드 노트"))
         self.assertCountEqual([change for change in changes if change[0] != "added"], [
             ("changed", "pts", "title", "주요 기능", "핵심 기능"),
             ("changed", "crd", "notes", "구성 요소 네 가지입니다.", "카드 두 장으로 구성 요소를 설명합니다."),
@@ -59,11 +63,15 @@ class PullTest(DeckCase):
         table = prs.slides[3].shapes.add_table(1, 2, Inches(1), Inches(6), Inches(4), Inches(0.5)).table
         table.cell(0, 0).text, table.cell(0, 1).text = "추가 표", "새 내용"
         shape(slide, "pts:_section").text_frame.paragraphs[0].runs[0].text = "소개"
+        removed = shape(prs.slides[3], "crd:_section")
+        removed._element.getparent().remove(removed._element)
         edited = self.dir / "그룹.pptx"
         prs.save(str(edited))
         changes = [(c.kind, c.slide_id, c.field, c.before, c.after) for c in pull.diff(edited, deck)]
         self.assertEqual(changes[0], ("changed", "pts", "section", "개요", "소개"))
-        self.assertEqual([(kind, sid, after) for kind, sid, _, _, after in changes[1:]], [("added", "crd", "추가 표\t새 내용")])
+        self.assertIn(("removed", "crd", "section", "개요", ""), changes)
+        self.assertEqual([(kind, sid, after) for kind, sid, _, _, after in changes if kind == "added"],
+                         [("added", "crd", "추가 표\t새 내용")])
 
 
 if __name__ == "__main__":

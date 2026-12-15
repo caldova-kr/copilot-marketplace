@@ -42,6 +42,15 @@ class PptxCheckTest(DeckCase):
             group = slide.shapes.add_group_shape([item for item in slide.shapes if item.name.startswith("crd:")])
             group.left = prs.slide_width - Inches(1)
 
+        def rotate_off_slide(prs):
+            shape(prs.slides[2], "pts:title").rotation = 90
+
+        def theme_fill(prs):
+            from pptx.enum.dml import MSO_THEME_COLOR
+            card = shape(prs.slides[3], "crd:_card.0")
+            card.fill.solid()
+            card.fill.fore_color.theme_color = MSO_THEME_COLOR.ACCENT_2
+
         def crop_away(prs):
             shape(prs.slides[6], "img:image").crop_left = 1.0
 
@@ -51,6 +60,7 @@ class PptxCheckTest(DeckCase):
 
         cases = [(squeeze_title, "error", "text-overflow"), (push_off_slide, "error", "off-slide"),
                  (move_group_off_slide, "error", "off-slide"), (crop_away, "error", "image-cropped"),
+                 (rotate_off_slide, "error", "off-slide"), (theme_fill, "warn", "fill-contract"),
                  (tall_cell, "error", "text-overflow"),
                  (stretch_image, "error", "image-distorted"), (overlap, "error", "overlap"),
                  (recolor, "warn", "font-contract")]

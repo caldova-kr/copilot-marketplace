@@ -181,8 +181,10 @@ def load_deck(path: Path) -> dict:
         errors.append("sources: 출처 id별 title, url 매핑이 필요합니다.")
         sources = {}
     for key, source in sources.items():
-        if not isinstance(source, dict) or not source.get("title"):
-            errors.append(f"sources.{key}: title이 필요합니다.")
+        if not isinstance(source, dict):
+            errors.append(f"sources.{key}: title, url 매핑이 필요합니다.")
+            continue
+        source["title"] = _text(source.get("title"), f"sources.{key}.title", errors)
     deck["sources"] = sources
     deck["sections"] = _texts(_given(deck, "sections", []), "sections", errors, minimum=0)
     if len(set(deck["sections"])) != len(deck["sections"]):

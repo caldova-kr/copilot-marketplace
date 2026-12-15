@@ -53,7 +53,8 @@ foreach (var file in files)
             Console.WriteLine($"FAIL {file} {error.Part?.Uri} {error.Path?.XPath}: {error.Description}");
         }
     }
-    catch (Exception error) when (error is OpenXmlPackageException or InvalidDataException or IOException or NotSupportedException)
+    catch (Exception error) when (error is OpenXmlPackageException or InvalidDataException or IOException or NotSupportedException
+                                   or UnauthorizedAccessException)
     {
         failed++;
         Console.WriteLine($"FAIL {file}: {error.Message}");
