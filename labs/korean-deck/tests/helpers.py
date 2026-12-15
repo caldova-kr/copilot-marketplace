@@ -57,3 +57,31 @@ class DeckCase(unittest.TestCase):
         text = yaml.safe_dump(deck, allow_unicode=True, sort_keys=False)
         path.write_bytes(text.replace("\n", newline).encode("utf-8"))
         return path
+
+
+def all_kinds_deck(directory: Path, **top):
+    write_png(directory / "assets" / "arch.png", 400, 200)
+    return base_deck(
+        {"id": "cover", "kind": "cover", "title": "Azure Container Apps", "subtitle": "개발자 교육",
+         "notes": "오늘은 Container Apps의 구조와 배포 방식을 다룹니다."},
+        {"id": "sec", "kind": "section", "title": "핵심 개념", "notes": "먼저 핵심 개념입니다."},
+        points("pts", "주요 기능", [{"term": "자동 확장", "text": "KEDA 기반"}, "Scale to Zero"],
+               section="개요", sources=["aca"]),
+        {"id": "crd", "kind": "cards", "title": "구성 요소", "section": "개요", "notes": "구성 요소 네 가지입니다.",
+         "cards": [{"title": "Environment", "text": "네트워크·로그 경계"},
+                   {"title": "Revision", "items": ["불변 스냅샷", "트래픽 분할"]}]},
+        {"id": "cmp", "kind": "compare", "title": "AKS 비교", "notes": "선택 기준을 비교합니다.",
+         "columns": [{"title": "Container Apps", "items": ["클러스터 관리 없음"]},
+                     {"title": "AKS", "items": ["Kubernetes API 전체", "노드 풀 제어"]}]},
+        {"id": "stp", "kind": "steps", "title": "배포 흐름", "notes": "배포는 세 단계로 진행합니다.",
+         "steps": [{"title": "빌드", "text": "ACR Tasks"}, {"title": "배포", "text": "az containerapp up"},
+                   {"title": "확인", "text": "Log Analytics"}]},
+        {"id": "img", "kind": "image", "title": "아키텍처", "image": "assets/arch.png", "caption": "Environment 구성",
+         "items": ["VNet 통합", "내부 Ingress"], "sources": ["aca"], "notes": "구성도를 보며 설명합니다."},
+        {"id": "tbl", "kind": "table", "title": "요금 플랜", "notes": "요금 플랜 두 가지입니다.",
+         "table": {"header": ["플랜", "과금"], "rows": [["Consumption", "사용량 기반"], ["Dedicated", "워크로드 프로필"]]}},
+        {"id": "cod", "kind": "code", "title": "배포 명령", "lang": "bash", "notes": "명령 한 줄로 배포합니다.",
+         "code": "az containerapp up \\\n  --name hello \\\n  --image mcr.microsoft.com/k8se/quickstart:latest",
+         "items": ["리소스 그룹 자동 생성"]},
+        **top,
+    )

@@ -1,0 +1,354 @@
+from pathlib import Path
+
+from pptx import Presentation
+from pptx.dml.color import RGBColor
+from pptx.enum.shapes import MSO_SHAPE, PP_PLACEHOLDER
+from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
+from pptx.oxml.ns import qn
+from pptx.parts.image import Image
+from pptx.util import Emu, Inches, Pt
+
+from .model import DeckError
+from .theme import resolve
+
+TITLE_TYPES = (PP_PLACEHOLDER.TITLE, PP_PLACEHOLDER.CENTER_TITLE)
+GAP = Inches(0.3)
+ROW = Inches(0.45)
+
+
+def _clear_slides(prs):
+    slide_ids = prs.slides._sldIdLst
+    for slide_id in list(slide_ids):
+        prs.part.drop_rel(slide_id.rId)
+        slide_ids.remove(slide_id)
+
+
+def _layout(prs, names, fallback):
+    for name in names:
+        for layout in prs.slide_layouts:
+            if layout.name == name:
+                return layout
+    return fallback
+
+
+class Painter:
+    def __init__(self, prs, theme, base: Path, deck: dict, templated: bool):
+        self.prs, self.theme, self.base, self.deck, self.templated = prs, theme, base, deck, templated
+        self.width, self.height = prs.slide_width, prs.slide_height
+        self.margin = Inches(0.6)
+        layouts = list(prs.slide_layouts)
+        self.blank = _layout(prs, ["Blank"], layouts[-1])
+        self.cover_layout = _layout(prs, ["Title Slide"], layouts[0]) if templated else self.blank
+        titled = [layout for layout in layouts if any(
+            ph.placeholder_format.type in TITLE_TYPES for ph in layout.placeholders)]
+        self.title_layout = _layout(prs, ["Title Only"], titled[0] if titled else self.blank) if templated else self.blank
+
+    # -- text primitives -------------------------------------------------
+    def style(self, run, role="body", size="body", color="text", bold=False):
+        font = run.font
+        font.name = self.theme["fonts"][role]
+        font.size = Pt(self.theme["sizes"][size])
+        font.bold = bold
+        font.color.rgb = RGBColor.from_string(self.theme["colors"][color])
+        rpr = run._r.get_or_add_rPr()
+        ea = rpr.find(qn("a:ea"))
+        if ea is None:
+            ea = rpr.makeelement(qn("a:ea"), {})
+            rpr.find(qn("a:latin")).addnext(ea)
+        ea.set("typeface", font.name)
+
+    def fill_frame(self, frame, text, role="body", size="body", color="text", bold=False, align=None):
+        frame.word_wrap = True
+        frame.auto_size = MSO_AUTO_SIZE.NONE
+        frame.margin_left = frame.margin_right = Inches(0.06)
+        frame.margin_top = frame.margin_bottom = Inches(0.04)
+        frame.clear()
+        for index, line in enumerate(text.split("\n")):
+            paragraph = frame.paragraphs[0] if index == 0 else frame.add_paragraph()
+            if align is not None:
+                paragraph.alignment = align
+            run = paragraph.add_run()
+            run.text = line
+            self.style(run, role, size, color, bold)
+
+    def text(self, slide, name, box, text, anchor=MSO_ANCHOR.TOP, **style):
+        left, top, width, height = box
+        shape = slide.shapes.add_textbox(left, top, width, height)
+        shape.name = name
+        self.fill_frame(shape.text_frame, text, **style)
+        shape.text_frame.vertical_anchor = anchor
+        return shape
+
+    def rect(self, slide, name, box, fill, kind=MSO_SHAPE.RECTANGLE):
+        shape = slide.shapes.add_shape(kind, *box)
+        shape.name = name
+        shape.fill.solid()
+        shape.fill.fore_color.rgb = RGBColor.from_string(fill)
+        shape.line.fill.background()
+        shape.shadow.inherit = False
+        return shape
+
+    # -- slide scaffolding -----------------------------------------------
+    def new_slide(self, layout):
+        slide = self.prs.slides.add_slide(layout)
+        return slide
+
+    def drop_unused_placeholders(self, slide):
+        for placeholder in list(slide.placeholders):
+            if not placeholder.has_text_frame or not placeholder.text_frame.text.strip():
+                placeholder._element.getparent().remove(placeholder._element)
+
+    def header(self, slide, spec):
+        """Eyebrow + title on a fixed grid; returns the content box."""
+        sid, left = spec["id"], self.margin
+        width = self.width - 2 * self.margin
+        title = next((ph for ph in slide.placeholders if ph.placeholder_format.type in TITLE_TYPES), None)
+        if title is not None:
+            title.name = f"{sid}:title"
+            self.fill_frame(title.text_frame, spec["title"], "heading", "title", "text", True)
+            title_top, title_bottom = title.top, title.top + title.height
+        else:
+            title_top, title_bottom = Inches(0.8), Inches(1.6)
+            self.text(slide, f"{sid}:title", (left, title_top, width, title_bottom - title_top), spec["title"],
+                      MSO_ANCHOR.MIDDLE, role="heading", size="title", bold=True)
+        if spec.get("section") and title_top >= Inches(0.45):
+            self.text(slide, f"{sid}:_section", (left, title_top - Inches(0.4), width, Inches(0.35)), spec["section"],
+                      MSO_ANCHOR.BOTTOM, size="caption", color="accent", bold=True)
+        top = title_bottom + Inches(0.2)
+        bottom = self.height - Inches(0.85)
+        return left, top, width, max(bottom - top, Inches(1))
+
+    def footer(self, slide, spec):
+        sources = [self.deck["sources"][key] for key in spec.get("sources", []) if key in self.deck["sources"]]
+        if not sources:
+            return
+        box = (self.margin, self.height - Inches(0.7), self.width - 2 * self.margin, Inches(0.4))
+        shape = self.text(slide, f"{spec['id']}:_sources", box, "", MSO_ANCHOR.BOTTOM, size="caption", color="muted")
+        paragraph = shape.text_frame.paragraphs[0]
+        paragraph.runs[0]._r.getparent().remove(paragraph.runs[0]._r)
+        for index, source in enumerate(sources):
+            pieces = [("  ·  ", None)] if index else []
+            pieces.append((str(source["title"]), None))
+            if source.get("url"):
+                pieces.append((" " + str(source["url"]), str(source["url"])))
+            for text, url in pieces:
+                run = paragraph.add_run()
+                run.text = text
+                self.style(run, size="caption", color="muted")
+                if url:
+                    run.hyperlink.address = url
+
+    # -- kinds --------------------------------------------------------------
+    def add(self, spec):
+        kind = spec["kind"]
+        slide = self.new_slide(self.cover_layout if kind == "cover" else self.title_layout)
+        getattr(self, f"kind_{kind}")(slide, spec)
+        self.footer(slide, spec)
+        if spec.get("notes"):
+            self.fill_notes(slide, spec["notes"])
+        self.drop_unused_placeholders(slide)
+
+    def fill_notes(self, slide, notes):
+        slide.notes_slide.notes_text_frame.text = notes
+
+    def kind_cover(self, slide, spec):
+        sid = spec["id"]
+        title = next((ph for ph in slide.placeholders if ph.placeholder_format.type in TITLE_TYPES), None)
+        subtitle = next((ph for ph in slide.placeholders if ph.placeholder_format.type == PP_PLACEHOLDER.SUBTITLE), None)
+        left, width = Inches(1.1), self.width - Inches(2.2)
+        if title is None:
+            self.rect(slide, f"{sid}:_accent", (0, 0, Inches(0.28), self.height), self.theme["colors"]["accent"])
+            title = self.text(slide, f"{sid}:title", (left, Inches(2.4), width, Inches(1.4)), spec["title"],
+                              MSO_ANCHOR.BOTTOM, role="heading", size="title", bold=True)
+        else:
+            title.name = f"{sid}:title"
+            self.fill_frame(title.text_frame, spec["title"], "heading", "title", "text", True)
+        if spec.get("subtitle"):
+            if subtitle is not None:
+                subtitle.name = f"{sid}:subtitle"
+                self.fill_frame(subtitle.text_frame, spec["subtitle"], color="muted")
+            else:
+                self.text(slide, f"{sid}:subtitle", (left, title.top + title.height + Inches(0.2), width, Inches(0.6)),
+                          spec["subtitle"], color="muted")
+
+    def kind_section(self, slide, spec):
+        sid = spec["id"]
+        title = next((ph for ph in slide.placeholders if ph.placeholder_format.type in TITLE_TYPES), None)
+        if title is not None:
+            self.header(slide, spec)
+            return
+        self.rect(slide, f"{sid}:_accent", (self.margin, Inches(3.1), Inches(0.12), Inches(1.0)), self.theme["colors"]["accent"])
+        self.text(slide, f"{sid}:title", (self.margin + Inches(0.35), Inches(3.1), self.width - 3 * self.margin, Inches(1.0)),
+                  spec["title"], MSO_ANCHOR.MIDDLE, role="heading", size="title", bold=True)
+
+    def items_column(self, slide, sid, prefix, items, box, color="text"):
+        left, top, width, height = box
+        row = min(ROW + Inches(0.15), Emu(int(height / max(len(items), 1))))
+        for index, item in enumerate(items):
+            y = top + row * index
+            self.rect(slide, f"{sid}:_mark.{prefix}{index}", (left, y + Inches(0.17), Inches(0.09), Inches(0.09)),
+                      self.theme["colors"]["accent"])
+            self.text(slide, f"{sid}:{prefix}{index}", (left + Inches(0.2), y, width - Inches(0.2), row), item, color=color)
+
+    def kind_points(self, slide, spec):
+        sid = spec["id"]
+        left, top, width, height = self.header(slide, spec)
+        items = spec["items"]
+        row = min(Inches(0.85), Emu(int(height / len(items))))
+        term_width = int(width * 0.32)
+        for index, item in enumerate(items):
+            y = top + row * index
+            self.rect(slide, f"{sid}:_mark.{index}", (left, y + Inches(0.17), Inches(0.09), Inches(0.09)),
+                      self.theme["colors"]["accent"])
+            if isinstance(item, dict):
+                self.text(slide, f"{sid}:items.{index}.term", (left + Inches(0.2), y, term_width, row), item["term"], bold=True)
+                if item.get("text"):
+                    self.text(slide, f"{sid}:items.{index}.text",
+                              (left + Inches(0.2) + term_width, y, width - term_width - Inches(0.2), row), item["text"],
+                              color="muted")
+            else:
+                self.text(slide, f"{sid}:items.{index}", (left + Inches(0.2), y, width - Inches(0.2), row), item)
+
+    def kind_cards(self, slide, spec):
+        sid = spec["id"]
+        left, top, width, height = self.header(slide, spec)
+        cards = spec["cards"]
+        card_width = Emu(int((width - GAP * (len(cards) - 1)) / len(cards)))
+        card_height = min(height, Inches(3.6))
+        pad = Inches(0.2)
+        for index, card in enumerate(cards):
+            x = left + (card_width + GAP) * index
+            self.rect(slide, f"{sid}:_card.{index}", (x, top, card_width, card_height), self.theme["fills"]["surface"])
+            inner = card_width - 2 * pad
+            self.text(slide, f"{sid}:cards.{index}.title", (x + pad, top + pad, inner, Inches(0.5)), card["title"],
+                      role="heading", size="heading", bold=True)
+            y = top + pad + Inches(0.6)
+            if card.get("text"):
+                self.text(slide, f"{sid}:cards.{index}.text", (x + pad, y, inner, Inches(0.8)), card["text"], color="muted")
+                y += Inches(0.9)
+            if card.get("items"):
+                self.items_column(slide, sid, f"cards.{index}.items.", card["items"],
+                                  (x + pad, y, inner, top + card_height - pad - y))
+
+    def kind_compare(self, slide, spec):
+        sid = spec["id"]
+        left, top, width, height = self.header(slide, spec)
+        column_width = Emu(int((width - GAP) / 2))
+        for index, column in enumerate(spec["columns"]):
+            x = left + (column_width + GAP) * index
+            self.rect(slide, f"{sid}:_band.{index}", (x, top, column_width, Inches(0.06)), self.theme["colors"]["accent"])
+            self.text(slide, f"{sid}:columns.{index}.title", (x, top + Inches(0.15), column_width, Inches(0.55)),
+                      column["title"], role="heading", size="heading", bold=True)
+            self.items_column(slide, sid, f"columns.{index}.items.", column["items"],
+                              (x, top + Inches(0.85), column_width, height - Inches(0.85)))
+
+    def kind_steps(self, slide, spec):
+        sid = spec["id"]
+        left, top, width, height = self.header(slide, spec)
+        steps = spec["steps"]
+        arrow = Inches(0.35)
+        step_width = Emu(int((width - arrow * (len(steps) - 1)) / len(steps)))
+        circle = Inches(0.55)
+        for index, step in enumerate(steps):
+            x = left + (step_width + arrow) * index
+            badge = self.rect(slide, f"{sid}:_steps.{index}.no", (x, top, circle, circle),
+                              self.theme["colors"]["accent"], MSO_SHAPE.OVAL)
+            self.fill_frame(badge.text_frame, str(index + 1), size="heading", color="inverse", bold=True, align=PP_ALIGN.CENTER)
+            badge.text_frame.vertical_anchor = MSO_ANCHOR.MIDDLE
+            self.text(slide, f"{sid}:steps.{index}.title", (x, top + circle + Inches(0.15), step_width, Inches(0.5)),
+                      step["title"], role="heading", size="heading", bold=True)
+            if step.get("text"):
+                self.text(slide, f"{sid}:steps.{index}.text", (x, top + circle + Inches(0.7), step_width, Inches(1.2)),
+                          step["text"], color="muted")
+            if index < len(steps) - 1:
+                self.rect(slide, f"{sid}:_arrow.{index}",
+                          (x + step_width + Inches(0.07), top + Inches(0.14), arrow - Inches(0.14), Inches(0.27)),
+                          self.theme["colors"]["muted"], MSO_SHAPE.RIGHT_ARROW)
+
+    def side_items(self, slide, spec, box):
+        left, top, width, height = box
+        if not spec.get("items"):
+            return box
+        main = int(width * 0.62)
+        self.items_column(slide, spec["id"], "items.", spec["items"], (left + main + GAP, top, width - main - GAP, height))
+        return left, top, main, height
+
+    def kind_image(self, slide, spec):
+        sid = spec["id"]
+        left, top, width, height = self.side_items(slide, spec, self.header(slide, spec))
+        path = self.base / spec["image"]
+        if not path.is_file():
+            raise DeckError(f"{sid}: 이미지 파일이 없습니다: {spec['image']}")
+        caption_height = Inches(0.4) if spec.get("caption") else 0
+        pixel_width, pixel_height = Image.from_file(str(path)).size
+        area_height = height - caption_height
+        scale = min(width / pixel_width, area_height / pixel_height)
+        picture_width, picture_height = int(pixel_width * scale), int(pixel_height * scale)
+        picture = slide.shapes.add_picture(str(path), left, top, picture_width, picture_height)
+        picture.name = f"{sid}:image"
+        if spec.get("caption"):
+            self.text(slide, f"{sid}:caption", (left, top + picture_height + Inches(0.05), width, Inches(0.35)),
+                      spec["caption"], size="caption", color="muted")
+
+    def kind_table(self, slide, spec):
+        sid = spec["id"]
+        left, top, width, height = self.header(slide, spec)
+        table_spec = spec["table"]
+        rows, columns = len(table_spec["rows"]) + 1, len(table_spec["header"])
+        row_height = min(Inches(0.55), Emu(int(height / rows)))
+        shape = slide.shapes.add_table(rows, columns, left, top, width, row_height * rows)
+        shape.name = f"{sid}:table"
+        table = shape.table
+        for column in range(columns):
+            table.columns[column].width = Emu(int(width / columns))
+        for row_index in range(rows):
+            table.rows[row_index].height = row_height
+            values = table_spec["header"] if row_index == 0 else table_spec["rows"][row_index - 1]
+            for column, value in enumerate(values):
+                cell = table.cell(row_index, column)
+                cell.fill.solid()
+                header = row_index == 0
+                cell.fill.fore_color.rgb = RGBColor.from_string(
+                    self.theme["colors"]["accent"] if header else
+                    (self.theme["fills"]["surface"] if row_index % 2 == 0 else self.theme["colors"]["inverse"]))
+                cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+                self.fill_frame(cell.text_frame, value, color="inverse" if header else "text", bold=header)
+
+    def kind_code(self, slide, spec):
+        sid = spec["id"]
+        left, top, width, height = self.side_items(slide, spec, self.header(slide, spec))
+        lines = spec["code"].count("\n") + 1
+        size = "body" if lines <= 12 else "caption"
+        line_height = Pt(self.theme["sizes"][size] * 1.25)
+        box_height = min(height, line_height * lines + Inches(0.4))
+        shape = self.text(slide, f"{sid}:code", (left, top, width, box_height), spec["code"], role="code", size=size)
+        shape.fill.solid()
+        shape.fill.fore_color.rgb = RGBColor.from_string(self.theme["fills"]["surface"])
+        frame = shape.text_frame
+        frame.word_wrap = False
+        frame.margin_left = frame.margin_right = frame.margin_top = frame.margin_bottom = Inches(0.2)
+
+
+def build(deck: dict, deck_path: Path, out_path: Path) -> Path:
+    base = Path(deck_path).resolve().parent
+    template = deck.get("template")
+    if template:
+        template_path = base / str(template)
+        if not template_path.is_file():
+            raise DeckError(f"template 파일이 없습니다: {template}")
+        prs = Presentation(str(template_path))
+        _clear_slides(prs)
+    else:
+        prs = Presentation()
+        prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
+    theme = resolve(deck, prs if template else None)
+    painter = Painter(prs, theme, base, deck, bool(template))
+    for spec in deck["slides"]:
+        painter.add(spec)
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        prs.save(str(out_path))
+    except PermissionError as error:
+        raise DeckError(f"{out_path}: 저장할 수 없습니다. PowerPoint에서 파일을 닫고 다시 실행하세요.") from error
+    return out_path
