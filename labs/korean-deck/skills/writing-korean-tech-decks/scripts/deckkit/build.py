@@ -12,6 +12,8 @@ from pptx.oxml.slide import CT_NotesMaster
 from pptx.parts.image import Image
 from pptx.util import Emu, Inches, Pt
 
+from .check_pptx import _width as text_width
+from .check_pptx import wrap as text_wrap
 from .model import DeckError
 from .theme import TINTS, resolve
 
@@ -75,6 +77,12 @@ def _contrast(first: str, second: str) -> float:
 
     light, dark = sorted((luminance(first), luminance(second)), reverse=True)
     return (light + 0.05) / (dark + 0.05)
+
+
+def _blend(color: str, ground: str, alpha: float) -> str:
+    """The solid color a fill of `color` at `alpha` shows on top of `ground`."""
+    channels = [round(int(color[i:i + 2], 16) * alpha + int(ground[i:i + 2], 16) * (1 - alpha)) for i in (0, 2, 4)]
+    return "".join(f"{value:02X}" for value in channels)
 
 
 def _layout(prs, kind):
@@ -158,6 +166,15 @@ class Painter:
         if opacity < 100:
             rgb = fill._xPr.find(qn("a:solidFill")).find(qn("a:srgbClr"))
             rgb.append(rgb.makeelement(qn("a:alpha"), {"val": str(opacity * 1000)}))
+
+    def panel_fill(self):
+        return "background" if self.theme["layout"]["panels"] == "outlined" else "surface"
+
+    def ink_on(self, fill):
+        """Muted text when it stays readable (4.5:1) on the blended fill, otherwise the main text color."""
+        color, opacity = TINTS.get(fill, (fill, 100))
+        shown = _blend(self.color(color), self.theme["background"], opacity / 100)
+        return "muted" if _contrast(self.theme["colors"]["muted"], shown) >= 4.5 else "text"
 
     def panel(self, slide, name, box):
         if self.theme["layout"]["panels"] == "outlined":
@@ -308,13 +325,21 @@ class Painter:
         for spec in self.deck["slides"]:
             used += [key for key in spec.get("sources", []) if key in self.deck["sources"] and key not in used]
         self.dark = False
-        for start in range(0, len(used), 8):
+        number = 0
+        while number < len(used):
             slide = self.new_slide(self.title_layout)
             box = self.header(slide, {"id": "_references", "title": "참고 문서"})
             frame = self.text(slide, "_references:list", box, "").text_frame
-            for number, key in enumerate(used[start:start + 8], start=start + 1):
-                source = self.deck["sources"][key]
-                paragraph = frame.paragraphs[0] if number == start + 1 else frame.add_paragraph()
+            # Fill by measured height so long titles or small templates move sources to the next slide.
+            room, first = box[3] - Inches(0.2), number
+            while number < len(used):
+                source = self.deck["sources"][used[number]]
+                needed = self.reference_height(f"{number + 1}. {source['title']}  {source.get('url', '')}", box[2])
+                if number > first and needed > room:
+                    break
+                room -= needed
+                number += 1
+                paragraph = frame.paragraphs[0] if number == first + 1 else frame.add_paragraph()
                 paragraph.space_after = Pt(8)
                 run = paragraph.add_run()
                 run.text = f"{number}. {source['title']}"
@@ -325,6 +350,10 @@ class Painter:
                     self.style(link, size="caption", color="muted")
             self.page_number(slide, "_references")
             self.drop_unused_placeholders(slide)
+
+    def reference_height(self, text, width):
+        size = Pt(self.theme["sizes"]["body"])
+        return len(text_wrap(text, size, width - Inches(0.2))) * size * 1.2 + Pt(8)
 
     # -- kinds --------------------------------------------------------------
     def add(self, spec):
@@ -460,7 +489,8 @@ class Painter:
                       size="body", bold=True)
             y = top + pad + Inches(0.6)
             if card.get("text"):
-                self.text(slide, f"{sid}:cards.{index}.text", (x + pad, y, inner, Inches(0.8)), card["text"], color="muted")
+                self.text(slide, f"{sid}:cards.{index}.text", (x + pad, y, inner, Inches(0.8)), card["text"],
+                          color=self.ink_on(self.panel_fill()))
                 y += Inches(0.9)
             if card.get("items"):
                 self.items_column(slide, sid, f"cards.{index}.items.", card["items"],
@@ -532,21 +562,39 @@ class Painter:
         self.items_column(slide, spec["id"], "items.", spec["items"], (left + main + GAP, top, width - main - GAP, height))
         return left, top, main, height
 
+    def picture(self, slide, name, relative, box):
+        """Fit an image inside the box at its original ratio; returns the bottom edge."""
+        left, top, width, height = box
+        path = self.base / relative
+        if not path.is_file():
+            raise DeckError(f"{name}: 이미지 파일이 없습니다: {relative}")
+        pixel_width, pixel_height = Image.from_file(str(path)).size
+        scale = min(width / pixel_width, height / pixel_height)
+        picture_width, picture_height = int(pixel_width * scale), int(pixel_height * scale)
+        picture = slide.shapes.add_picture(str(path), left + int((width - picture_width) / 2), top,
+                                           picture_width, picture_height)
+        picture.name = name
+        return top + picture_height
+
     def kind_image(self, slide, spec):
         sid = spec["id"]
-        left, top, width, height = self.side_items(slide, spec, self.header(slide, spec))
-        path = self.base / spec["image"]
-        if not path.is_file():
-            raise DeckError(f"{sid}: 이미지 파일이 없습니다: {spec['image']}")
         caption_height = Inches(0.4) if spec.get("caption") else 0
-        pixel_width, pixel_height = Image.from_file(str(path)).size
-        area_height = height - caption_height
-        scale = min(width / pixel_width, area_height / pixel_height)
-        picture_width, picture_height = int(pixel_width * scale), int(pixel_height * scale)
-        picture = slide.shapes.add_picture(str(path), left, top, picture_width, picture_height)
-        picture.name = f"{sid}:image"
+        if isinstance(spec["image"], list):
+            left, top, width, height = self.header(slide, spec)
+            half = Emu(int((width - GAP) / 2))
+            bottom = max(self.picture(slide, f"{sid}:image.{index}", relative,
+                                      (left + (half + GAP) * index, top, half, height - caption_height))
+                         for index, relative in enumerate(spec["image"]))
+        else:
+            left, top, width, height = self.side_items(slide, spec, self.header(slide, spec))
+            path = self.base / spec["image"]
+            pixel_width, pixel_height = Image.from_file(str(path)).size if path.is_file() else (1, 1)
+            scale = min(width / pixel_width, (height - caption_height) / pixel_height)
+            # Left-align single images so the caption and items line up with the image edge.
+            bottom = self.picture(slide, f"{sid}:image", spec["image"],
+                                  (left, top, int(pixel_width * scale), height - caption_height))
         if spec.get("caption"):
-            self.text(slide, f"{sid}:caption", (left, top + picture_height + Inches(0.05), width, Inches(0.35)),
+            self.text(slide, f"{sid}:caption", (left, bottom + Inches(0.05), width, Inches(0.35)),
                       spec["caption"], size="caption", color="muted")
 
     def kind_table(self, slide, spec):
@@ -576,21 +624,45 @@ class Painter:
                 self.fill_frame(cell.text_frame, value, color="background" if header and self.grid else "text",
                                 bold=header)
 
-    def kind_code(self, slide, spec):
-        sid = spec["id"]
-        left, top, width, height = self.side_items(slide, spec, self.header(slide, spec))
-        lines = spec["code"].count("\n") + 1
-        size = "body" if lines <= 12 else "caption"
-        line_height = Pt(self.theme["sizes"][size] * 1.25)
-        box_height = min(height, line_height * lines + Inches(0.4))
-        if self.grid:
-            box_height = max(box_height, min(height, Inches(3.2)))
-        shape = self.text(slide, f"{sid}:code", (left, top, width, box_height), spec["code"], size=size,
+    def code_size(self, codes, width):
+        """Body size unless the code is long or its widest line would not fit at body size."""
+        lines = max(code.count("\n") + 1 for code in codes)
+        widest = max((line for code in codes for line in code.split("\n")), key=lambda line: text_width(line, 1))
+        fits = text_width(widest, Pt(self.theme["sizes"]["body"])) <= width - Inches(0.45)
+        return "body" if lines <= 12 and fits else "caption"
+
+    def code_box(self, slide, name, code, box, size):
+        left, top, width, box_height = box
+        shape = self.text(slide, name, (left, top, width, box_height), code, size=size,
                           color="background" if self.grid else "text")
         self.tint(shape.fill, "text" if self.grid else "surface")
         frame = shape.text_frame
         frame.word_wrap = False
         frame.margin_left = frame.margin_right = frame.margin_top = frame.margin_bottom = Inches(0.2)
+
+    def kind_code(self, slide, spec):
+        sid = spec["id"]
+        if spec.get("panels"):
+            left, top, width, height = self.header(slide, spec)
+            half = Emu(int((width - GAP) / 2))
+            lines = max(panel["code"].count("\n") + 1 for panel in spec["panels"])
+            size = self.code_size([panel["code"] for panel in spec["panels"]], half)
+            title_height = Inches(0.45)
+            box_height = min(height - title_height, Pt(self.theme["sizes"][size] * 1.25) * lines + Inches(0.4))
+            for index, panel in enumerate(spec["panels"]):
+                x = left + (half + GAP) * index
+                self.text(slide, f"{sid}:panels.{index}.title", (x, top, half, title_height), panel["title"],
+                          MSO_ANCHOR.MIDDLE, size="body", bold=True)
+                self.code_box(slide, f"{sid}:panels.{index}.code", panel["code"],
+                              (x, top + title_height, half, box_height), size)
+            return
+        left, top, width, height = self.side_items(slide, spec, self.header(slide, spec))
+        lines = spec["code"].count("\n") + 1
+        size = self.code_size([spec["code"]], width)
+        box_height = min(height, Pt(self.theme["sizes"][size] * 1.25) * lines + Inches(0.4))
+        if self.grid:
+            box_height = max(box_height, min(height, Inches(3.2)))
+        self.code_box(slide, f"{sid}:code", spec["code"], (left, top, width, box_height), size)
 
 
 def build(deck: dict, deck_path: Path, out_path: Path) -> Path:

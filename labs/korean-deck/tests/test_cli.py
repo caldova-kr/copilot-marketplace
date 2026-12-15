@@ -60,6 +60,13 @@ class CliTest(DeckCase):
         code, _, err = self.run_cli("check", bad_theme)
         self.assertEqual(code, 2)
         self.assertIn("theme", err)
+        from unittest import mock
+        import subprocess
+        sys.path.insert(0, str(SCRIPTS))
+        import deck as cli
+        with mock.patch.object(cli.render, "find_soffice", return_value="soffice"), \
+                mock.patch.object(cli.render, "to_pdf", side_effect=subprocess.TimeoutExpired("soffice", 300)):
+            self.assertEqual(cli.main(["render", str(self.dir / "x.pptx")]), 2)
         broken = self.dir / "broken.yaml"
         broken.write_text("slides: [", encoding="utf-8")
         code, _, err = self.run_cli("check", broken)

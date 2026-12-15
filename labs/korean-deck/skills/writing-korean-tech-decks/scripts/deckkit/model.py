@@ -117,9 +117,15 @@ def _validate_slide(slide, where, errors):
                 step["title"] = _text(step.get("title"), f"{where}.steps[{index}].title", errors)
                 step["text"] = _text(step.get("text"), f"{where}.steps[{index}].text", errors, required=False) or ""
     elif kind == "image":
-        slide["image"] = _text(slide.get("image"), f"{where}.image", errors)
-        if "items" in slide:
-            slide["items"] = _texts(slide["items"], f"{where}.items", errors, maximum=3)
+        if isinstance(slide.get("image"), list):
+            # Two images side by side; the slide has no room for an item list then.
+            slide["image"] = _texts(slide["image"], f"{where}.image", errors, minimum=2, maximum=2)
+            if "items" in slide:
+                errors.append(f"{where}.items: 이미지 두 장을 나란히 둘 때는 items를 쓸 수 없습니다.")
+        else:
+            slide["image"] = _text(slide.get("image"), f"{where}.image", errors)
+        if "items" in slide and not isinstance(slide.get("image"), list):
+            slide["items"] = _texts(slide["items"], f"{where}.items", errors, maximum=5)
     elif kind == "table":
         table = slide.get("table")
         if not isinstance(table, dict):
@@ -134,6 +140,19 @@ def _validate_slide(slide, where, errors):
                     rows[index] = _texts(row, f"{where}.table.rows[{index}]", errors)
                     if len(rows[index]) != len(table["header"]):
                         errors.append(f"{where}.table.rows[{index}]: 열 수가 header와 다릅니다.")
+    elif kind == "code" and "panels" in slide:
+        panels = slide.get("panels")
+        if not isinstance(panels, list) or len(panels) != 2:
+            errors.append(f"{where}.panels: title과 code를 가진 패널 2개가 필요합니다.")
+        else:
+            for index, panel in enumerate(panels):
+                panel = panels[index] = _mapping(panel, f"{where}.panels[{index}]", errors)
+                panel["title"] = _text(panel.get("title"), f"{where}.panels[{index}].title", errors)
+                code = panel.get("code")
+                if not isinstance(code, str) or not code.strip():
+                    errors.append(f"{where}.panels[{index}].code: 코드 문자열이 필요합니다.")
+                else:
+                    panel["code"] = code.replace("\r\n", "\n").rstrip("\n")
     elif kind == "code":
         code = slide.get("code")
         if not isinstance(code, str) or not code.strip():
@@ -254,4 +273,6 @@ def text_fields(slide: dict) -> list:
             fields.extend((f"table.rows.{row_index}.{n}", text) for n, text in enumerate(row))
     if slide.get("code"):
         fields.append(("code", slide["code"]))
+    for index, panel in enumerate(slide.get("panels") or []):
+        fields.extend(((f"panels.{index}.title", panel["title"]), (f"panels.{index}.code", panel["code"])))
     return fields

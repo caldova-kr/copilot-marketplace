@@ -61,6 +61,7 @@ class DeckCase(unittest.TestCase):
 
 def all_kinds_deck(directory: Path, **top):
     write_png(directory / "assets" / "arch.png", 400, 200)
+    write_png(directory / "assets" / "flow.png", 300, 300)
     return base_deck(
         {"id": "cover", "kind": "cover", "title": "Azure Container Apps", "subtitle": "개발자 교육",
          "notes": "오늘은 Container Apps의 구조와 배포 방식을 다룹니다."},
@@ -83,5 +84,10 @@ def all_kinds_deck(directory: Path, **top):
         {"id": "cod", "kind": "code", "title": "배포 명령", "lang": "bash", "notes": "명령 한 줄로 배포합니다.",
          "code": "az containerapp up \\\n  --name hello \\\n  --image mcr.microsoft.com/k8se/quickstart:latest",
          "items": ["리소스 그룹 자동 생성"]},
+        {"id": "pair", "kind": "image", "title": "구성 비교", "image": ["assets/arch.png", "assets/flow.png"],
+         "caption": "왼쪽 환경 · 오른쪽 흐름", "sources": ["aca"], "notes": "두 그림을 나란히 봅니다."},
+        {"id": "pan", "kind": "code", "title": "클라이언트 비교", "notes": "두 방식을 나란히 비교합니다.",
+         "panels": [{"title": "CLI", "code": "az containerapp up \\\n  --name hello"},
+                    {"title": "Bicep", "code": "param name string = 'hello'\nparam image string"}]},
         **top,
     )

@@ -55,8 +55,12 @@
   kind: image                      # PNG·JPG·GIF, 원본 비율 유지
   image: assets/architecture.png
   caption: Container Apps 환경 구성
-  items: [VNet 통합, 내부 Ingress]  # 선택, 최대 3개
+  items: [VNet 통합, 내부 Ingress]  # 선택, 최대 5개
   sources: [aca-overview]          # 직접 그린 그림이면 대신 own: true
+- id: compare-images
+  kind: image                      # 두 장을 나란히 비교할 때. items는 쓰지 않음
+  image: [assets/before.png, assets/after.png]
+  caption: 왼쪽 단일 노드 · 오른쪽 클러스터
 - id: plans
   kind: table
   table:
@@ -69,6 +73,11 @@
   code: |
     on: [pull_request]
   items: [ubuntu-latest Runner]    # 선택, 최대 3개
+- id: clients
+  kind: code                       # 두 코드를 나란히 비교할 때는 code 대신 panels 2개
+  panels:
+    - {title: Jedis, code: "RedisClient.builder()..."}
+    - {title: Lettuce, code: "RedisClient.create(uri)"}
 ```
 
-여러 줄 노트는 `notes: |`로 쓰고 문단 사이에 빈 줄을 둔다.
+코드는 가장 긴 줄이 본문 크기로 들어가지 않거나 12줄을 넘으면 캡션 크기로 줄어든다. 여러 줄 노트는 `notes: |`로 쓰고 문단 사이에 빈 줄을 둔다.

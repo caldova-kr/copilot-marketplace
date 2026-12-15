@@ -62,6 +62,11 @@ class PptxCheckTest(DeckCase):
         def double_spacing(prs):
             shape(prs.slides[2], "pts:title").text_frame.paragraphs[0].line_spacing = 3.0
 
+        def scale_group(prs):
+            slide = prs.slides[3]
+            group = slide.shapes.add_group_shape([item for item in slide.shapes if item.name.startswith("crd:")])
+            group.width, group.height = int(group.width / 2), int(group.height / 2)
+
         def theme_fill(prs):
             from pptx.enum.dml import MSO_THEME_COLOR
             card = shape(prs.slides[3], "crd:_card.0")
@@ -78,6 +83,7 @@ class PptxCheckTest(DeckCase):
         cases = [(squeeze_title, "error", "text-overflow"), (push_off_slide, "error", "off-slide"),
                  (move_group_off_slide, "error", "off-slide"), (crop_away, "error", "image-cropped"),
                  (rotate_off_slide, "error", "off-slide"), (double_spacing, "error", "text-overflow"), (theme_fill, "warn", "fill-contract"),
+                 (scale_group, "ok", None),
                  (tall_cell, "error", "text-overflow"),
                  (stretch_image, "error", "image-distorted"), (overlap, "error", "overlap"),
                  (refont, "warn", "font-contract"), (resize, "warn", "size-contract"),
@@ -90,6 +96,10 @@ class PptxCheckTest(DeckCase):
                 edited = self.dir / "편집본.pptx"
                 prs.save(str(edited))
                 found = check_pptx.check(edited, deck)
+                if level == "ok":
+                    # Shrinking a group scales its text with it, so nothing new overflows.
+                    self.assertEqual([f for f in found if f.rule == "text-overflow"], [])
+                    continue
                 self.assertIn((level, rule), {(f.level, f.rule) for f in found})
                 if level == "warn":
                     self.assertEqual([f for f in found if f.level == "error"], [])

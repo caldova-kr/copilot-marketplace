@@ -43,6 +43,16 @@ class BuildTest(DeckCase):
                 for name in ("muted", "accent"):
                     for ground in (resolved["background"], "FFFFFF"):
                         self.assertGreaterEqual(build._contrast(resolved["colors"][name], ground), 4.5, (name, ground))
+                pair = next(slide for slide in prs.slides if any(item.name == "pair:image.0" for item in slide.shapes))
+                self.assertIn("pair:image.1", {item.name for item in pair.shapes})
+                # Card text sits on a tinted fill; check it against the blended color it actually shows on.
+                card = next(item for item in prs.slides[3].shapes if item.name == "crd:_card.0")
+                text = next(item for item in prs.slides[3].shapes if item.name == "crd:cards.0.text")
+                fill = card._element.spPr.find(qn("a:solidFill")).find(qn("a:srgbClr"))
+                alpha = fill.find(qn("a:alpha"))
+                shown = build._blend(fill.get("val"), resolved["background"], int(alpha.get("val")) / 100000 if alpha is not None else 1)
+                ink = str(text.text_frame.paragraphs[0].runs[0].font.color.rgb)
+                self.assertGreaterEqual(build._contrast(ink, shown), 4.5)
                 for spec, slide in zip(deck["slides"], prs.slides):
                     found = {field: text for sid, field, text in shapes.read_fields(slide) if sid == spec["id"]}
                     self.assertEqual(found, dict(model.text_fields(spec)))
@@ -118,6 +128,16 @@ class BuildTest(DeckCase):
             cell = table.cell(row, 0)
             background = str(cell.fill.fore_color.rgb) if cell.fill.type == 1 else "000000"
             self.assertGreaterEqual(build._contrast(background, text_color(cell.text_frame)), 4.5)
+
+    def test_references_split_by_space(self):
+        Presentation().save(str(self.dir / "small.pptx"))
+        sources = {f"s{n}": {"title": f"Azure Container Apps 네트워킹과 보안 구성 안내 문서 {n}",
+                             "url": f"https://learn.microsoft.com/ko-kr/azure/container-apps/networking-and-security-{n}"}
+                   for n in range(8)}
+        deck = all_kinds_deck(self.dir, template="small.pptx", sources={**all_kinds_deck(self.dir)["sources"], **sources})
+        deck["slides"][2]["sources"] = list(sources)
+        deck, prs, out = self.build(deck)
+        self.assert_clean(deck, out)
 
     def test_dark_template_text_stays_readable(self):
         template = Presentation()

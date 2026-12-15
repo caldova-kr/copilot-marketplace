@@ -56,7 +56,7 @@ def is_sentence(text: str) -> bool:
 def _scope(field: str) -> str:
     if field in ("title", "subtitle"):
         return "title"
-    return "code" if field == "code" else "body"
+    return "code" if field == "code" or field.endswith(".code") else "body"
 
 
 def check(deck: dict, ruleset: dict, base: Path) -> list:
@@ -130,11 +130,11 @@ def check(deck: dict, ruleset: dict, base: Path) -> list:
                 add("internal-source", sid, "sources", f"사내 전용 출처가 외부 공유 덱에 있습니다: {source}",
                     "사내 전용 덱이면 sharing: internal, 아니면 공개 자료로 교체")
         if slide["kind"] == "image":
-            image = Path(slide["image"])
-            if image.suffix.lower() not in IMAGE_TYPES:
-                add("image-format", sid, "image", f"PNG, JPG, GIF만 넣을 수 있습니다: {image}", "SVG는 PNG로 변환해 넣기")
-            elif not (base / image).is_file():
-                add("image-missing", sid, "image", f"이미지 파일이 없습니다: {image}")
+            for image in map(Path, slide["image"] if isinstance(slide["image"], list) else [slide["image"]]):
+                if image.suffix.lower() not in IMAGE_TYPES:
+                    add("image-format", sid, "image", f"PNG, JPG, GIF만 넣을 수 있습니다: {image}", "SVG는 PNG로 변환해 넣기")
+                elif not (base / image).is_file():
+                    add("image-missing", sid, "image", f"이미지 파일이 없습니다: {image}")
             if not slide.get("sources") and not slide.get("own"):
                 add("image-source", sid, "sources", "이미지 출처가 없습니다.", "sources에 출처 id를 넣거나 직접 만든 그림이면 own: true")
 

@@ -93,8 +93,8 @@ def _walk(shapes, mapping=_identity):
         corners = [place(x, y) for x, y in ((left, top), (left + width, top), (left, top + height),
                                             (left + width, top + height))]
         xs, ys = [x for x, _ in corners], [y for _, y in corners]
-        size = (math.dist(corners[0], corners[1]), math.dist(corners[0], corners[2]))
-        yield shape, (min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)), size
+        # Text is measured in the shape's own coordinates: a scaled group scales its text along with the box.
+        yield shape, (min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)), (width, height)
 
 
 def _scheme(prs) -> dict:
