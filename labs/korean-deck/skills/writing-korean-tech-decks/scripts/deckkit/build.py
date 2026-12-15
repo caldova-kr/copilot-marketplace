@@ -407,9 +407,14 @@ def build(deck: dict, deck_path: Path, out_path: Path) -> Path:
         prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
     theme = resolve(deck, prs if template else None)
     painter = Painter(prs, theme, base, deck, bool(template))
-    for spec in deck["slides"]:
+    slides = deck["slides"]
+    # A trailing cover-kind slide is the closing slide, so references go right before it.
+    closing = slides[-1] if len(slides) > 1 and slides[-1]["kind"] == "cover" else None
+    for spec in slides[:-1] if closing else slides:
         painter.add(spec)
     painter.add_references()
+    if closing:
+        painter.add(closing)
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     try:

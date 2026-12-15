@@ -111,6 +111,14 @@ class BuildTest(DeckCase):
         for slide in prs.slides:
             self.assertFalse([shape.name for shape in slide.shapes if shape.name.endswith(":_sources")])
 
+    def test_closing_cover_stays_last_after_references(self):
+        deck = all_kinds_deck(self.dir)
+        deck["slides"].append({"id": "closing", "kind": "cover", "title": "Q&A", "notes": "질문을 받겠습니다."})
+        _, prs, _ = self.build(deck)
+        names = [{shape.name.split(":")[0] for shape in slide.shapes if ":" in shape.name} for slide in prs.slides]
+        self.assertIn("_references", names[-2])
+        self.assertIn("closing", names[-1])
+
     def test_no_references_slide_without_sources(self):
         deck = all_kinds_deck(self.dir)
         for spec in deck["slides"]:

@@ -1,19 +1,25 @@
 # 자료와 이미지
 
-직접 그린 그림보다 공식 도식과 공개 이미지를 먼저 쓴다. 이미지는 원본 그대로(자르거나 늘리지 않고) 넣고, 사용한 출처는 `sources`에 기록한다. 출처는 마지막 참고 문서 슬라이드에 자동으로 정리된다.
+직접 그린 그림보다 공식 도식과 아이콘을 먼저 쓴다. 이미지는 원본 그대로(자르거나 늘이지 않고) 넣고, 사용한 출처는 `sources`에 기록한다. 출처는 참고 문서 슬라이드에 자동으로 정리된다. 아래 기준은 이 마켓플레이스 구성원이 Microsoft 직원이라는 전제다.
 
-## 사용할 수 있는 출처
+## 출처별 기준
 
-| 출처 | 조회 방법 | 조건 |
+| 출처 | 쓰는 곳 | 조건 |
 | --- | --- | --- |
-| Microsoft Learn | Learn MCP 서버 | 페이지에 공개된 이미지와 도식 |
-| EngHub | EngHub MCP 서버 | 사내 전용. 원고에 `sharing: internal` 필요 |
-| 오픈소스 프로젝트 | 웹 | 라이선스가 사용을 허용할 때. `sources`에 `license` 기록(예: kubernetes.io 문서는 CC BY 4.0) |
-| 직접 만든 그림 | | 상자·화살표 위주의 단순한 구성도. 슬라이드에 `own: true` |
+| Microsoft Learn 문서의 그림·도식 | 개념·아키텍처 슬라이드 | 페이지 제목과 URL을 `sources`에 기록 |
+| [Azure Architecture Center](https://learn.microsoft.com/azure/architecture/) 참조 아키텍처 SVG·Visio | 아키텍처 슬라이드 | 원본 그대로, 출처 페이지 기록 |
+| 제품 아이콘: [Azure](https://learn.microsoft.com/azure/architecture/icons/), [Power Platform](https://learn.microsoft.com/power-platform/guidance/icons), [Dynamics 365](https://learn.microsoft.com/dynamics365/get-started/icons), [Entra](https://learn.microsoft.com/entra/architecture/architecture-icons), [Fabric](https://learn.microsoft.com/fabric/fundamentals/icons) | 다이어그램·구성 설명 | 변형·회전·장식용 사용 금지, 아이콘 옆에 제품명 표기. Entra 아이콘은 마케팅 자료에 쓰지 않음 |
+| [Fluent System Icons](https://github.com/microsoft/fluentui-system-icons) | 범용 픽토그램 | MIT 라이선스, `license: MIT` 기록. 제품 로고 대신 쓰지 않음 |
+| PowerPoint 스톡 이미지 | 표지·마지막 장 | 아래 [표지와 마지막 장](#표지와-마지막-장) 방식으로만 사용 |
+| 오픈소스 프로젝트 이미지 | 개념 설명 | 라이선스가 허용할 때. `sources`에 `license` 기록(예: kubernetes.io 문서는 CC BY 4.0) |
+| EngHub | 사내 운영·설계 자료 | 사내 전용. 원고에 `sharing: internal` 필요 |
+| 직접 만든 그림 | 공식 도식이 없을 때 | 상자·화살표 위주의 단순한 구성. 슬라이드에 `own: true` |
+
+쓰지 않는 것: Microsoft News Center 이미지(보도 목적 전용), Microsoft 로고를 장식으로 쓰는 것, 제품 아이콘을 자기 서비스 표시로 쓰는 것.
 
 ## Microsoft Learn
 
-Microsoft Learn 조회는 `microsoft-docs` 스킬의 지침을 따른다. 코드 예시는 `microsoft-code-reference` 스킬을 따른다. 두 스킬과 Learn MCP 서버는 공식 플러그인에 들어 있다. 설치되어 있지 않으면 사용자에게 설치를 안내한다.
+Microsoft Learn 조회는 `microsoft-docs` 스킬의 지침을 따르고, 코드 예시는 `microsoft-code-reference` 스킬을 따른다. 두 스킬과 Learn MCP 서버는 공식 플러그인에 들어 있으며, 없으면 사용자에게 설치를 안내한다.
 
 ```sh
 copilot plugin install microsoftdocs/mcp
@@ -33,12 +39,22 @@ curl -fL "<이미지 URL>" -o assets/aca-environment.png
 
 4. 페이지 제목과 URL을 `sources`에 추가하고 슬라이드 `sources`에 id를 적는다.
 
+## 표지와 마지막 장
+
+PowerPoint 스톡 이미지(삽입 → 그림 → 스톡 이미지)는 PowerPoint 안에서 넣은 경우에만 쓸 수 있고 이미지 파일로 따로 저장하면 안 된다. 그래서 스크립트로 넣지 않고 템플릿에 한 번 넣어 둔다.
+
+1. 사용자가 PowerPoint에서 회사 템플릿이나 빈 프레젠테이션을 열고 보기 → 슬라이드 마스터의 제목 슬라이드 레이아웃에 스톡 이미지를 배경으로 넣는다.
+2. 덱 폴더에 `.pptx`로 저장하고 원고에 `template`으로 지정한다. 이 파일은 공개 저장소에 올리지 않는다.
+3. 표지와 원고 마지막의 `kind: cover` 슬라이드(예: `Q&A`)가 이 레이아웃을 쓴다. 참고 문서 슬라이드는 마지막 표지 앞에 들어간다.
+
+템플릿 없이 만들면 표지는 프리셋의 색 배경만 쓴다.
+
 ## EngHub
 
-EngHub MCP 서버가 연결되어 있으면 `search`로 문서를 찾고 `fetch`로 본문과 이미지를 확인한다. EngHub 관련 스킬이 설치되어 있으면 그 지침을 따른다. 사내 인증이 필요한 이미지를 받지 못하면 사용자에게 파일 저장을 요청한다. EngHub 자료가 들어간 덱은 `sharing: internal`로 두며, 외부 공유용 덱에는 공개 자료로 대체한다.
+EngHub MCP 서버가 연결되어 있으면 `search`로 문서를 찾고 `fetch`로 본문과 이미지를 확인한다. EngHub 관련 스킬이 설치되어 있으면 그 지침을 따른다. `VPN REQUIRED` 오류가 나오면 사용자에게 사내 VPN 연결과 MCP 서버 재시작을 요청한다. 인증이 필요한 이미지를 받지 못하면 사용자에게 파일 저장을 요청한다. EngHub 자료가 들어간 덱은 `sharing: internal`로 두고, 외부 공유용 덱에는 공개 자료로 대체한다.
 
 ## 형식
 
 - PNG, JPG, GIF만 넣을 수 있다. SVG는 PNG로 변환해 넣는다.
 - 해상도가 낮은 캡처보다 원본 이미지 파일을 쓴다.
-- 도식 안의 글자는 원본 그대로 두고, 설명은 슬라이드 본문이나 노트에 쓴다. 직접 만든 그림도 글자는 라벨 수준으로 둔다.
+- 도식 안의 글자는 원본 그대로 두고, 설명은 슬라이드 본문이나 노트에 쓴다.
