@@ -1,0 +1,6 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "lab-korean-deck",
+  "version": "0.1.0",
+  "description": "[실험] deck.yaml 원고로 한국어 기술 발표 PPT를 만들고 문체·서식을 검사합니다."
+}

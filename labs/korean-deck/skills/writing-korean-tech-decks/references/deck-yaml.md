@@ -1,0 +1,72 @@
+# deck.yaml 원고
+
+원고 하나가 슬라이드 본문, 발표자 노트, 출처, 이미지를 모두 관리한다. `deck.py new`가 만드는 예시([example-deck.yaml](../assets/example-deck.yaml))를 고쳐 쓰는 것이 가장 빠르다.
+
+## 최상위 필드
+
+| 필드 | 필수 | 설명 |
+| --- | --- | --- |
+| `id` | ✅ | 출력 파일 이름(`out/<id>.pptx`) |
+| `title` | ✅ | 덱 이름 |
+| `version` | | 기본 `0.1.0`. 이력은 git으로 관리 |
+| `audience` | | 작성 판단용 메모. 슬라이드에 나오지 않음 |
+| `language` | | `slides`, `notes` 각각 `ko` 또는 `en`. 기본 모두 `ko` |
+| `sharing` | | `external`(기본) 또는 `internal`. 사내 자료(eng.ms) 출처는 `internal`에서만 허용 |
+| `sections` | | 차례. 슬라이드 `section`은 이 이름만 쓰고 이 순서로 진행 |
+| `template` | | 회사·Microsoft `.pptx` 템플릿 경로. 원고 기준 상대 경로 |
+| `style` | | 추가 표현 규칙 파일 목록. 팀 공통 규칙에 사용 |
+| `theme` | | `font`(1개), `sizes`(`title`·`body`·`caption`), `colors`(`text`·`muted`·`accent`) |
+| `sources` | | 출처 id별 `title`, `url`. 오픈소스 이미지는 `license`도 적음 |
+| `glossary` | | `preferred`와 `variants`로 선호 표기 지정 |
+| `slides` | ✅ | 슬라이드 목록 |
+
+## 슬라이드 공통 필드
+
+`id`(영문·숫자·`-`·`_`, 바꾸지 않음), `kind`, `title`, `section`(선택), `notes`, `sources`(출처 id 목록). `id`는 PowerPoint 수정분을 원고와 대조하는 기준이므로 순서를 바꿔도 그대로 둔다.
+
+## 슬라이드 종류
+
+```yaml
+- {id: cover, kind: cover, title: GitHub Actions, subtitle: CI/CD 자동화 입문}   # 부제는 표지에만
+- {id: part1, kind: section, title: 개념}                                       # 섹션당 2장 이상일 때만
+- id: triggers
+  kind: points                     # 용어 + 짧은 설명 목록, 2~6개 권장
+  items:
+    - {term: schedule, text: cron 기반 예약 실행}
+    - 수동 실행 · 입력값 지정
+- id: concepts
+  kind: cards                      # 2~4개
+  cards:
+    - {title: Workflow, text: .github/workflows의 YAML 파일}
+    - {title: Runner, items: [GitHub 호스팅, 자체 호스팅]}
+- id: runners
+  kind: compare                    # 정확히 2열
+  columns:
+    - {title: GitHub 호스팅 Runner, items: [관리 불필요]}
+    - {title: 자체 호스팅 Runner, items: [사내망 접근]}
+- id: flow
+  kind: steps                      # 2단계 이상, 가로 흐름
+  steps:
+    - {title: 빌드, text: 의존성 설치}
+    - {title: 테스트, text: 단위 테스트}
+- id: arch
+  kind: image                      # PNG·JPG·GIF, 원본 비율 유지
+  image: assets/architecture.png
+  caption: Container Apps 환경 구성
+  items: [VNet 통합, 내부 Ingress]  # 선택, 최대 3개
+  sources: [aca-overview]          # 직접 그린 그림이면 대신 own: true
+- id: plans
+  kind: table
+  table:
+    header: [플랜, 과금]
+    rows:
+      - [Consumption, 사용량 기반]
+- id: sample
+  kind: code                       # 12줄 이하는 본문 크기, 넘으면 캡션 크기
+  lang: yaml
+  code: |
+    on: [pull_request]
+  items: [ubuntu-latest Runner]    # 선택, 최대 3개
+```
+
+여러 줄 노트는 `notes: |`로 쓰고 문단 사이에 빈 줄을 둔다.

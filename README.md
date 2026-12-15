@@ -22,6 +22,7 @@ VS Code에서는 채팅의 **Customize → Plugins**에서 마켓플레이스 �
 | --- | --- | --- |
 | 정식 | [정식 목록](plugins/) | 아직 등록된 플러그인이 없습니다. |
 | 실험 | [lab-example](labs/example/) | `hello-world` 스킬로 설치를 확인합니다. |
+| 실험 | [lab-korean-deck](labs/korean-deck/) | `deck.yaml` 원고로 한국어 기술 발표 PPT를 만들고 문체·서식을 검사합니다. |
 
 `lab-`으로 시작하는 플러그인은 실험용이며 변경되거나 사라질 수 있습니다. 설치 전에 해당 플러그인의 안내에서 포함된 스킬, 실행 도구, 외부 연결과 필요한 권한을 확인하세요.
 

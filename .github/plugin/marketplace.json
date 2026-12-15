@@ -9,6 +9,12 @@
       "source": "./labs/example",
       "version": "0.1.0",
       "description": "[실험] hello-world로 플러그인 설치를 확인하는 예제입니다."
+    },
+    {
+      "name": "lab-korean-deck",
+      "source": "./labs/korean-deck",
+      "version": "0.1.0",
+      "description": "[실험] deck.yaml 원고로 한국어 기술 발표 PPT를 만들고 문체·서식을 검사합니다."
     }
   ]
 }
