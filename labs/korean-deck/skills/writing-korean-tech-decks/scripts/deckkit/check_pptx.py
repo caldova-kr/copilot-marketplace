@@ -8,7 +8,7 @@ from pptx.enum.shapes import MSO_SHAPE_TYPE
 from pptx.enum.text import MSO_AUTO_SIZE
 from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 from pptx.oxml.ns import qn
-from pptx.util import Inches, Pt
+from pptx.util import Inches, Length, Pt
 
 from .model import DeckError, Finding
 from .shapes import split_name
@@ -255,6 +255,8 @@ def _overflows(frame, width, height, room, body_size, add, slide_id, field) -> b
             last = lines[-1].replace(" ", "")
             if len(lines) > 1 and 0 < len(last) <= 2:
                 add("warn", "orphan-line", slide_id, field, f"마지막 줄에 '{last}'만 남습니다.", "문구를 줄이거나 상자 폭 조정")
-        needed += len(lines) * size * LINE_SPACING
+        spacing = paragraph.line_spacing
+        line_height = spacing if isinstance(spacing, Length) else size * LINE_SPACING * (spacing or 1.0)
+        needed += len(lines) * line_height + (paragraph.space_before or 0) + (paragraph.space_after or 0)
     limit = room if frame.auto_size == MSO_AUTO_SIZE.SHAPE_TO_FIT_TEXT else height
     return needed > limit * 1.08

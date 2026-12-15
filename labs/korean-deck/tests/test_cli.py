@@ -32,10 +32,11 @@ class CliTest(DeckCase):
         before = title.text_frame.text
         title.text_frame.paragraphs[0].runs[0].text = "수정한 제목"
         prs.save(str(built))
+        original = deck.read_bytes()
         code, out, _ = self.run_cli("pull", built, deck)
         self.assertEqual(code, 0)
         self.assertIn(f"{before} → 수정한 제목", out)
-        original = deck.read_bytes()
+        self.assertEqual(deck.read_bytes(), original)  # pull only reports; the source is edited on purpose afterwards
         self.assertEqual(self.run_cli("new", folder)[0], 2)
         self.assertEqual(deck.read_bytes(), original)
 

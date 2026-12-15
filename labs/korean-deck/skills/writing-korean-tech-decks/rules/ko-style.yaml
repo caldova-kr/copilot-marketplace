@@ -10,7 +10,7 @@ rules:
     suggest: 출처는 sources에 기록하고 본문에는 내용만
 
   - id: meta-official
-    pattern: 'official\s+reference|공식\s*(기준|문서\s*핵심|이미지|레퍼런스|출처)'
+    pattern: '\bofficial\s+reference|(?<!비)공식\s*(기준|문서\s*핵심|이미지|레퍼런스|출처)'
     ignore_case: true
     scope: [title, body]
     level: warn

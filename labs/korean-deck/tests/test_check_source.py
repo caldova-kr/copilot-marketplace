@@ -18,6 +18,8 @@ class SourceCheckTest(DeckCase):
         self.assertEqual({f for f in found if f[0] == "error"}, set())
         self.assertLessEqual({("warn", "title-sentence", "s01"), ("warn", "markdown", "s01"),
                               ("warn", "meta-audience", "s01"), ("warn", "notes-progress", "s01")}, found)
+        negated = self.findings(base_deck(points("s01", "비공식 기준", ["unofficial reference 목록"])))
+        self.assertNotIn("meta-official", {rule for _, rule, _ in negated})
 
     def test_broken_images_unknown_sources_and_internal_material_are_errors(self):
         write_png(self.dir / "assets" / "ok.png", 40, 20)
@@ -50,6 +52,7 @@ class SourceCheckTest(DeckCase):
             base_deck(sources=""),
             base_deck(glossary=False),
             base_deck(sources={"x": {"title": ["foo"]}}),
+            base_deck(sources={"x": {"title": "문서"}}),
         ]):
             with self.subTest(index), self.assertRaises(model.DeckError):
                 model.load_deck(self.write(deck))
@@ -57,7 +60,9 @@ class SourceCheckTest(DeckCase):
             theme.resolve(model.load_deck(self.write(base_deck(theme=[]))))
         (self.dir / "bad-scope.yaml").write_text("rules:\n  - {id: x, pattern: x, scope: 1}\n", encoding="utf-8")
         (self.dir / "shadow.yaml").write_text("rules:\n  - {id: internal-source, pattern: foo, level: warn}\n", encoding="utf-8")
-        for style in (["missing.yaml"], ["bad-scope.yaml"], ["shadow.yaml"]):
+        (self.dir / "bad-glossary.yaml").write_text("glossary: [Kubernetes]\n", encoding="utf-8")
+        (self.dir / "bad-terms.yaml").write_text("term_sets: [Kubernetes]\n", encoding="utf-8")
+        for style in (["missing.yaml"], ["bad-scope.yaml"], ["shadow.yaml"], ["bad-glossary.yaml"], ["bad-terms.yaml"]):
             with self.subTest(style=style), self.assertRaises(model.DeckError):
                 path = self.write(base_deck(style=style))
                 rules.load_rules(path, model.load_deck(path))
@@ -77,6 +82,9 @@ class SourceCheckTest(DeckCase):
         divider = {"id": "sec", "kind": "section", "title": "개념", "notes": "개념 부분입니다."}
         deck = base_deck(divider, points("s01", "구성 요소", section="개념"), points("s02", "배포 흐름", section="배포"),
                          sections=["개념", "배포"])
+        self.assertIn(("warn", "section-thin", "sec"), self.findings(deck))
+        closing = {"id": "closing", "kind": "cover", "title": "Q&A", "notes": "질문을 받습니다."}
+        deck = base_deck(divider, points("s01", "구성 요소", section="개념"), closing, sections=["개념"])
         self.assertIn(("warn", "section-thin", "sec"), self.findings(deck))
 
 

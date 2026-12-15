@@ -45,6 +45,9 @@ class PptxCheckTest(DeckCase):
         def rotate_off_slide(prs):
             shape(prs.slides[2], "pts:title").rotation = 90
 
+        def double_spacing(prs):
+            shape(prs.slides[2], "pts:title").text_frame.paragraphs[0].line_spacing = 3.0
+
         def theme_fill(prs):
             from pptx.enum.dml import MSO_THEME_COLOR
             card = shape(prs.slides[3], "crd:_card.0")
@@ -60,7 +63,7 @@ class PptxCheckTest(DeckCase):
 
         cases = [(squeeze_title, "error", "text-overflow"), (push_off_slide, "error", "off-slide"),
                  (move_group_off_slide, "error", "off-slide"), (crop_away, "error", "image-cropped"),
-                 (rotate_off_slide, "error", "off-slide"), (theme_fill, "warn", "fill-contract"),
+                 (rotate_off_slide, "error", "off-slide"), (double_spacing, "error", "text-overflow"), (theme_fill, "warn", "fill-contract"),
                  (tall_cell, "error", "text-overflow"),
                  (stretch_image, "error", "image-distorted"), (overlap, "error", "overlap"),
                  (recolor, "warn", "font-contract")]

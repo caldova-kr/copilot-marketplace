@@ -37,7 +37,12 @@ class BuildTest(DeckCase):
         for preset in theme.presets():
             with self.subTest(preset=preset):
                 deck, prs, out = self.build(all_kinds_deck(self.dir, preset=preset))
-                font = theme.resolve(deck)["font"]
+                resolved = theme.resolve(deck)
+                font = resolved["font"]
+                # Small labels and numbers use muted and accent on the background and on white panels.
+                for name in ("muted", "accent"):
+                    for ground in (resolved["background"], "FFFFFF"):
+                        self.assertGreaterEqual(build._contrast(resolved["colors"][name], ground), 4.5, (name, ground))
                 for spec, slide in zip(deck["slides"], prs.slides):
                     found = {field: text for sid, field, text in shapes.read_fields(slide) if sid == spec["id"]}
                     self.assertEqual(found, dict(model.text_fields(spec)))

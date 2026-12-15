@@ -1,6 +1,6 @@
 # 남색과 골드, 어두운 표지. 임원 보고·제안.
 font: Malgun Gothic
 sizes: {title: 30, body: 16, caption: 11}
-colors: {text: "14213D", muted: "6B7280", accent: "B8860B"}
+colors: {text: "14213D", muted: "6B7280", accent: "8B6508"}
 background: "FFFFFF"
 layout: {cover: dark, dividers: dark, panels: filled, section_label: text}

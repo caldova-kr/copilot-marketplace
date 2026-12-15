@@ -1,6 +1,6 @@
 # 워크숍·세션 덱. 상단 러닝 헤더와 하단 남색 띠, 남색 상단 바 카드, 남색 표지·섹션. 기술 세션·워크숍.
 font: Malgun Gothic
 sizes: {title: 26, body: 15, caption: 10}
-colors: {text: "101828", muted: "5B6576", accent: "0089CF"}
+colors: {text: "101828", muted: "5B6576", accent: "0070B8"}
 background: "F8FAFC"
 layout: {cover: dark, dividers: dark, panels: grid, section_label: text, frame: bars}

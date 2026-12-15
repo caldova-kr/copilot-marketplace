@@ -168,7 +168,7 @@ def check(deck: dict, ruleset: dict, base: Path) -> list:
         following = 0
         for later in slides[index + 1:]:
             # A divider covers the slides up to the next divider or the next slide labelled with another section.
-            if later["kind"] == "section" or (later.get("section") and later["section"] != slide["title"]):
+            if later["kind"] in ("section", "cover") or (later.get("section") and later["section"] != slide["title"]):
                 break
             following += 1
         if following < 2:

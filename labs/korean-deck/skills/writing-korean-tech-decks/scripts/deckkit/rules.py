@@ -63,6 +63,14 @@ def load_rules(deck_path: Path, deck: dict) -> dict:
         glossary += data.get("glossary", [])
         term_sets += data.get("term_sets", [])
     glossary += deck.get("glossary", [])
+    for entry in glossary:
+        if (not isinstance(entry, dict) or not isinstance(entry.get("preferred"), str)
+                or not isinstance(entry.get("variants", []), list)
+                or not all(isinstance(variant, str) for variant in entry.get("variants", []))):
+            raise DeckError(f"glossary: preferred(문자열)와 variants(문자열 목록) 매핑이 필요합니다: {entry}")
+    for term_set in term_sets:
+        if not isinstance(term_set, list) or not all(isinstance(term, str) for term in term_set):
+            raise DeckError(f"term_sets: 같은 뜻의 표기를 묶은 문자열 목록이 필요합니다: {term_set}")
 
     levels, patterns = dict(CHECKS), []
     for rule_id, rule in merged.items():

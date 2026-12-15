@@ -185,6 +185,7 @@ def load_deck(path: Path) -> dict:
             errors.append(f"sources.{key}: title, url 매핑이 필요합니다.")
             continue
         source["title"] = _text(source.get("title"), f"sources.{key}.title", errors)
+        source["url"] = _text(source.get("url"), f"sources.{key}.url", errors)
     deck["sources"] = sources
     deck["sections"] = _texts(_given(deck, "sections", []), "sections", errors, minimum=0)
     if len(set(deck["sections"])) != len(deck["sections"]):
