@@ -1,0 +1,78 @@
+import re
+from pathlib import Path
+
+from .model import DeckError, read_yaml
+
+BUILTIN = Path(__file__).resolve().parents[2] / "rules" / "ko-style.yaml"
+LEVELS = ("error", "warn", "off")
+SCOPES = ("title", "body", "notes", "all")
+CHECKS = {
+    "title-sentence": "error",
+    "title-tail": "error",
+    "body-sentence": "error",
+    "subtitle": "error",
+    "markdown": "error",
+    "notes-missing": "warn",
+    "notes-korean": "error",
+    "notes-label": "error",
+    "notes-repeat": "error",
+    "notes-paragraphs": "warn",
+    "term-mix": "warn",
+    "glossary": "warn",
+    "source-unknown": "error",
+    "image-missing": "error",
+    "image-format": "error",
+    "image-source": "error",
+}
+
+
+def _rule_file(path: Path):
+    data = read_yaml(path) or {}
+    if not isinstance(data, dict):
+        raise DeckError(f"{path}: rules, glossary, term_sets 매핑이 필요합니다.")
+    for key in ("rules", "glossary", "term_sets"):
+        if not isinstance(data.get(key, []), list):
+            raise DeckError(f"{path}: {key}는 목록이어야 합니다.")
+    return data
+
+
+def load_rules(deck_path: Path, deck: dict) -> dict:
+    base = Path(deck_path).resolve().parent
+    files = [BUILTIN] + [(base / name).resolve() for name in deck.get("style", [])]
+    local = (base / "style.yaml").resolve()
+    if local.is_file() and local not in files:
+        files.append(local)
+
+    merged, glossary, term_sets = {}, [], []
+    for path in files:
+        if not path.is_file():
+            raise DeckError(f"{path}: style 규칙 파일을 찾을 수 없습니다.")
+        data = _rule_file(path)
+        for rule in data.get("rules", []):
+            if not isinstance(rule, dict) or not isinstance(rule.get("id"), str):
+                raise DeckError(f"{path}: 규칙마다 id가 필요합니다.")
+            merged[rule["id"]] = {**merged.get(rule["id"], {}), **rule}
+        glossary += data.get("glossary", [])
+        term_sets += data.get("term_sets", [])
+    glossary += deck.get("glossary", [])
+
+    levels, patterns = dict(CHECKS), []
+    for rule_id, rule in merged.items():
+        level = rule.get("level", "error")
+        if level not in LEVELS:
+            raise DeckError(f"규칙 {rule_id}: level은 error, warn, off 중 하나여야 합니다.")
+        if "pattern" not in rule:
+            if rule_id not in CHECKS:
+                raise DeckError(f"규칙 {rule_id}: pattern이 필요합니다.")
+            levels[rule_id] = level
+            continue
+        scope = rule.get("scope", "all")
+        scope = [scope] if isinstance(scope, str) else list(scope)
+        if not scope or any(item not in SCOPES for item in scope):
+            raise DeckError(f"규칙 {rule_id}: scope는 {', '.join(SCOPES)} 중에서 고릅니다.")
+        try:
+            compiled = re.compile(str(rule["pattern"]), re.IGNORECASE if rule.get("ignore_case") else 0)
+        except re.error as error:
+            raise DeckError(f"규칙 {rule_id}: 정규식 오류 - {error}") from error
+        patterns.append({**rule, "id": rule_id, "level": level, "scope": scope, "regex": compiled})
+    return {"patterns": patterns, "levels": levels, "glossary": glossary, "term_sets": term_sets}

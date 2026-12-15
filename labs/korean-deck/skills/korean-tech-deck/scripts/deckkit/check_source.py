@@ -1,0 +1,153 @@
+import re
+from pathlib import Path
+
+from .model import Finding, text_fields
+
+HANGUL = re.compile("[가-힣]")
+IMAGE_TYPES = (".png", ".jpg", ".jpeg", ".gif")
+TAIL = re.compile(r"[:：]\s|\s[—–-]\s|→|->")
+LABEL = re.compile(r"^\s*\[[^\]\n]{1,20}\]", re.MULTILINE)
+MARKDOWN = re.compile(r"\*\*|__\S")
+SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
+PAREN = re.compile(r"\([^)]*\)|（[^）]*）")
+
+
+def _final_consonant(char: str) -> int:
+    code = ord(char) - 0xAC00
+    return code % 28 if 0 <= code < 11172 else -1
+
+
+def is_sentence(text: str) -> bool:
+    """True when Korean text ends like a sentence or question rather than a term."""
+    raw = text.strip()
+    if not HANGUL.search(raw):
+        return False
+    if raw.rstrip("\"'”’)]").endswith(("?", "？")):
+        return True
+    core = raw.rstrip(" .!?。…\"'”’)]")
+    if not core:
+        return False
+    word = core.split()[-1]
+    if len(word) < 2:
+        return False
+    end, prev = word[-1], word[-2]
+    if end == "다":
+        return prev in "니이있없었았였했겠는하" or _final_consonant(prev) == 4
+    if end == "요":
+        return prev in "해돼에예어아워세지네군나가까죠"
+    if end == "까":
+        return prev in "니나" or _final_consonant(prev) == 8
+    if end == "가":
+        return len(word) > 2 and prev in "인는은던"
+    if end == "죠":
+        return True
+    if end == "자":
+        return prev in "하보가"
+    return False
+
+
+def _scope(field: str) -> str:
+    if field in ("title", "subtitle"):
+        return "title"
+    return "code" if field == "code" else "body"
+
+
+def check(deck: dict, ruleset: dict, base: Path) -> list:
+    findings = []
+    levels = ruleset["levels"]
+
+    def add(rule, slide_id, field, message, suggest="", level=None):
+        level = level or levels.get(rule, "error")
+        if level != "off":
+            findings.append(Finding(level, slide_id, field, rule, message, suggest))
+
+    korean_slides = deck["language"]["slides"] == "ko"
+    korean_notes = deck["language"]["notes"] == "ko"
+    every_field = []
+    first_seen = {}
+
+    for slide in deck["slides"]:
+        sid = slide["id"]
+        fields = text_fields(slide)
+        notes = slide.get("notes", "")
+        for field, text in fields:
+            scope = _scope(field)
+            if scope == "code":
+                continue
+            every_field.append((sid, field, text))
+            if MARKDOWN.search(text):
+                add("markdown", sid, field, "마크다운 강조 기호가 슬라이드에 그대로 노출됩니다.", "강조는 테마 색으로 처리")
+            if korean_slides and scope == "title":
+                if is_sentence(text):
+                    add("title-sentence", sid, field, f"제목이 문장·질문 형태입니다: {text}", "용어·명사구로 줄이기")
+                if TAIL.search(text):
+                    add("title-tail", sid, field, f"제목에 설명 꼬리가 붙었습니다: {text}", "핵심 용어만 제목에 남기기")
+            if korean_slides and scope == "body" and is_sentence(text):
+                add("body-sentence", sid, field, f"본문이 문장으로 끝납니다: {text}", "`용어 · 핵심 구` 형태로 줄이기")
+            for rule in ruleset["patterns"]:
+                if ("all" in rule["scope"] or scope in rule["scope"]) and rule["regex"].search(text):
+                    add(rule["id"], sid, field, rule.get("reason") or f"규칙 {rule['id']}에 걸리는 표현입니다: {text}",
+                        rule.get("suggest", ""), rule["level"])
+        if slide.get("subtitle") and slide["kind"] != "cover":
+            add("subtitle", sid, "subtitle", "표지 외 슬라이드에는 부제목을 두지 않습니다.", "필요한 내용은 본문이나 노트로")
+
+        if not notes:
+            add("notes-missing", sid, "notes", "발표자 노트가 없습니다.")
+        else:
+            every_field.append((sid, "notes", notes))
+            if korean_notes and not HANGUL.search(notes):
+                add("notes-korean", sid, "notes", "발표자 노트가 한국어가 아닙니다.")
+            if LABEL.search(notes):
+                add("notes-label", sid, "notes", "노트에 [핵심 메시지] 같은 라벨이 있습니다.", "말하듯 이어지는 문단으로")
+            if MARKDOWN.search(notes):
+                add("markdown", sid, "notes", "노트에 마크다운 강조 기호가 있습니다.")
+            if len(notes) > 300 and "\n\n" not in notes.strip():
+                add("notes-paragraphs", sid, "notes", "노트가 한 문단으로 길게 이어집니다.", "2~4문단으로 나누기")
+            for rule in ruleset["patterns"]:
+                if ("all" in rule["scope"] or "notes" in rule["scope"]) and rule["regex"].search(notes):
+                    add(rule["id"], sid, "notes", rule.get("reason") or f"규칙 {rule['id']}에 걸리는 표현이 노트에 있습니다.",
+                        rule.get("suggest", ""), rule["level"])
+            for sentence in {" ".join(part.split()) for part in SENTENCE_SPLIT.split(notes)}:
+                if len(sentence) < 15:
+                    continue
+                if sentence in first_seen and first_seen[sentence] != sid:
+                    add("notes-repeat", sid, "notes", f"{first_seen[sentence]} 노트와 같은 문장이 반복됩니다: {sentence[:40]}")
+                first_seen.setdefault(sentence, sid)
+
+        for source in slide.get("sources", []):
+            if source not in deck["sources"]:
+                add("source-unknown", sid, "sources", f"정의되지 않은 출처 id입니다: {source}", "deck.yaml sources에 추가")
+        if slide["kind"] == "image":
+            image = Path(slide["image"])
+            if image.suffix.lower() not in IMAGE_TYPES:
+                add("image-format", sid, "image", f"PNG, JPG, GIF만 넣을 수 있습니다: {image}", "SVG는 PNG로 변환해 넣기")
+            elif not (base / image).is_file():
+                add("image-missing", sid, "image", f"이미지 파일이 없습니다: {image}")
+            if not slide.get("sources") and not slide.get("own"):
+                add("image-source", sid, "sources", "이미지 출처가 없습니다.", "sources에 출처 id를 넣거나 직접 만든 그림이면 own: true")
+
+    for entry in ruleset["glossary"]:
+        preferred = entry.get("preferred", "")
+        for variant in entry.get("variants", []):
+            for sid, field, text in every_field:
+                if variant in text:
+                    add("glossary", sid, field, f"용어집과 다른 표기입니다: {variant}", preferred)
+
+    for term_set in ruleset["term_sets"]:
+        first = None
+        for sid, field, text in every_field:
+            plain = PAREN.sub("", text)
+            found = [term for term in term_set if _contains(plain, term)]
+            if not found:
+                continue
+            first = first or found[0]
+            for term in found:
+                if term != first:
+                    add("term-mix", sid, field, f"'{first}'와 '{term}'를 섞어 씁니다.", f"{first}로 통일")
+    return findings
+
+
+def _contains(text: str, term: str) -> bool:
+    if term.isascii():
+        return re.search(rf"(?<![A-Za-z]){re.escape(term)}(?![A-Za-z])", text) is not None
+    return term in text
