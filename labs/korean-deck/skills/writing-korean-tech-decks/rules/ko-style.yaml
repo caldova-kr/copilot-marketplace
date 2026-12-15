@@ -1,11 +1,11 @@
 # 기본 표현 규칙. 덱이나 팀에서 새로 지적한 표현은 deck.yaml의 style 목록 또는 덱 폴더 style.yaml에 추가한다.
-# 같은 id를 다시 정의하면 뒤의 정의가 앞의 정의를 대체한다. level만 적으면 기본 검사 수준을 바꾼다(error, warn, off).
+# 같은 id를 다시 정의하면 뒤의 정의가 앞의 정의를 대체한다. level만 적으면 기본 검사 수준을 바꾼다(warn 가이드, error 반드시 수정, off).
 # scope: title(제목·표지 부제), body(본문·표·캡션), notes(발표자 노트), all
 rules:
   - id: meta-original
     pattern: '원본\s*(→|->|:)'
     scope: [title, body, notes]
-    level: error
+    level: warn
     reason: "'원본 →' 같은 메타 표현이 있습니다."
     suggest: 출처는 sources에 기록하고 본문에는 내용만
 
@@ -13,14 +13,14 @@ rules:
     pattern: 'official\s+reference|공식\s*(기준|문서\s*핵심|이미지|레퍼런스|출처)'
     ignore_case: true
     scope: [title, body]
-    level: error
+    level: warn
     reason: "'공식 기준', 'official reference' 같은 메타 표현이 있습니다."
     suggest: 실제 주제를 제목으로 쓰고 출처는 캡션에
 
   - id: meta-audience
     pattern: '^\s*(대상|청중|발표자|부제|목표)\s*[:：]'
     scope: [body]
-    level: error
+    level: warn
     reason: 청중·부제·목표 같은 작성 정보가 슬라이드에 노출됩니다.
     suggest: audience는 원고 메타데이터로만 관리
 
@@ -34,7 +34,7 @@ rules:
   - id: hedge-unverified
     pattern: '확인되지\s*않|다루지\s*않았|언급하지\s*않았|명시되지\s*않'
     scope: [title, body, notes]
-    level: error
+    level: warn
     reason: 다루지 않은 내용에 대한 판단·면책 문구가 있습니다.
     suggest: 출처에 있는 내용만 설명하고 나머지는 생략
 
@@ -48,7 +48,7 @@ rules:
   - id: notes-progress
     pattern: '(이|이번|다음|앞)\s*(장|슬라이드|페이지)에서는|뒤에서\s*(다시\s*)?(다루|짚|설명)'
     scope: [notes]
-    level: error
+    level: warn
     reason: 노트에 '이 장에서는', '뒤에서 다시 다루겠습니다' 같은 진행 멘트가 있습니다.
     suggest: 앞 내용과 이어지는 첫 문장으로 바로 시작
 

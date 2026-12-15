@@ -38,7 +38,7 @@ python3 -m venv .venv
 | `deck.py pull 수정본.pptx deck.yaml` | PowerPoint에서 고친 내용과 원고 비교 |
 | `deck.py render 파일.pptx` | LibreOffice로 슬라이드 이미지 만들기 |
 
-종료 코드는 0(오류 없음), 1(규칙 오류), 2(원고 형식·환경 오류)다.
+종료 코드는 0(오류 없음, 주의는 있을 수 있음), 1(오류), 2(원고 형식·환경 오류)다.
 
 ## 작업 순서
 
@@ -59,7 +59,7 @@ python3 -m venv .venv
 2. 사용자가 기존 덱을 주면 그 톤과 용어를 그대로 따른다. 기존 `.pptx`에서 시작하면 python-pptx로 슬라이드별 텍스트를 읽어 원고 초안을 만든다.
 3. 자료와 이미지는 [images.md](references/images.md)의 순서로 찾는다. Microsoft Learn과 EngHub는 MCP로 조회한다.
 4. 새 덱은 `deck.py new`로 시작한다. 필드와 슬라이드 종류는 [deck-yaml.md](references/deck-yaml.md)를 따른다.
-5. `[error]`는 모두 고친다. `[warn]`은 확인해 고치고, 의도한 경우 사용자에게 알린다. 규칙이 틀렸다고 판단되면 끄지 말고 사용자와 확인한다.
+5. `[error]`는 PPT가 깨지거나 이상하게 나오는 문제(이미지 없음, 글자 넘침, 겹침, 남은 자리표시자 등)와 사내 자료 노출이라 모두 고친다. 문체·목차·서식 규칙은 `[warn]`으로 나오는 가이드다. 기본은 고치고, 의도가 있으면 유지한 채 사용자에게 알린다.
 6. 생성물 검사에서 넘침·겹침이 나오면 원고 문구를 줄이거나 슬라이드를 나눈다. 글자 크기를 바꿔 맞추지 않는다.
 7. [visual-review.md](references/visual-review.md) 절차로 별도 에이전트가 검토하게 한다.
 8. 피드백은 원고에 반영한다. 같은 유형의 지적이 다시 나오지 않도록 덱 폴더 `style.yaml`에 규칙을 추가한다([korean-style.md](references/korean-style.md#규칙-누적)). 사용자가 PowerPoint에서 직접 고쳤다면 `pull`로 차이를 받아 원고에 옮긴 뒤 다시 생성한다.

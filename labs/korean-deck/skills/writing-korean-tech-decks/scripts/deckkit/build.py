@@ -1,4 +1,6 @@
+import io
 import uuid
+import zipfile
 from pathlib import Path
 
 from pptx import Presentation
@@ -6,6 +8,7 @@ from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_SHAPE, PP_PLACEHOLDER
 from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
 from pptx.oxml.ns import qn
+from pptx.oxml.slide import CT_NotesMaster
 from pptx.parts.image import Image
 from pptx.util import Emu, Inches, Pt
 
@@ -19,6 +22,32 @@ ROW = Inches(0.45)
 
 SECTIONS = "{http://schemas.microsoft.com/office/powerpoint/2010/main}sectionLst"
 FOOTERS = (PP_PLACEHOLDER.DATE, PP_PLACEHOLDER.FOOTER, PP_PLACEHOLDER.SLIDE_NUMBER)
+
+
+def _open_template(path: Path):
+    data = path.read_bytes()
+    if path.suffix.lower() == ".potx":
+        source, buffer = zipfile.ZipFile(io.BytesIO(data)), io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as target:
+            for item in source.infolist():
+                part = source.read(item.filename)
+                if item.filename == "[Content_Types].xml":
+                    part = part.replace(b"presentationml.template.main+xml", b"presentationml.presentation.main+xml")
+                target.writestr(item, part)
+        data = buffer.getvalue()
+    return Presentation(io.BytesIO(data))
+
+
+def _ensure_notes_body(prs):
+    # Notes slides copy their placeholders from the notes master; some event templates ship it empty.
+    master = prs.notes_master
+    if any(ph.placeholder_format.type == PP_PLACEHOLDER.BODY for ph in master.placeholders):
+        return
+    default = CT_NotesMaster.new_default()
+    for sp in default.cSld.spTree.iterchildren(qn("p:sp")):
+        ph = sp.find(".//" + qn("p:ph"))
+        if ph is not None and ph.get("type") in ("sldImg", "body"):
+            master.shapes._spTree.append(sp)
 
 
 def _clear_slides(prs):
@@ -44,6 +73,13 @@ def _layout(prs, kind):
     if kind == "blank":
         return next((layout for layout in layouts if not types(layout)), layouts[-1])
     if kind == "cover":
+        # Event templates use a plain title + body cover instead of a centered title + subtitle.
+        covers = ([PP_PLACEHOLDER.CENTER_TITLE, PP_PLACEHOLDER.SUBTITLE], [PP_PLACEHOLDER.CENTER_TITLE],
+                  [PP_PLACEHOLDER.TITLE, PP_PLACEHOLDER.BODY])
+        for wanted in covers:
+            found = next((layout for layout in layouts if sorted(types(layout)) == sorted(wanted)), None)
+            if found is not None:
+                return found
         return next((layout for layout in layouts if PP_PLACEHOLDER.CENTER_TITLE in types(layout)), layouts[0])
     titled = [layout for layout in layouts if PP_PLACEHOLDER.TITLE in types(layout)]
     return min(titled, key=lambda layout: len(types(layout))) if titled else _layout(prs, "blank")
@@ -218,7 +254,8 @@ class Painter:
     def kind_cover(self, slide, spec):
         sid = spec["id"]
         title = next((ph for ph in slide.placeholders if ph.placeholder_format.type in TITLE_TYPES), None)
-        subtitle = next((ph for ph in slide.placeholders if ph.placeholder_format.type == PP_PLACEHOLDER.SUBTITLE), None)
+        subtitle = next((ph for ph in slide.placeholders
+                         if ph.placeholder_format.type in (PP_PLACEHOLDER.SUBTITLE, PP_PLACEHOLDER.BODY)), None)
         left, width = Inches(1.1), self.width - Inches(2.2)
         ink, sub = ("background", "accent") if self.dark else ("text", "muted")
         if title is None:
@@ -400,8 +437,9 @@ def build(deck: dict, deck_path: Path, out_path: Path) -> Path:
         template_path = base / str(template)
         if not template_path.is_file():
             raise DeckError(f"template 파일이 없습니다: {template}")
-        prs = Presentation(str(template_path))
+        prs = _open_template(template_path)
         _clear_slides(prs)
+        _ensure_notes_body(prs)
     else:
         prs = Presentation()
         prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)

@@ -6,22 +6,23 @@ from .model import DeckError, read_yaml
 BUILTIN = Path(__file__).resolve().parents[2] / "rules" / "ko-style.yaml"
 LEVELS = ("error", "warn", "off")
 SCOPES = ("title", "body", "notes", "all")
+# Errors are limited to decks that break or leak internal material; style rules are guidance.
 CHECKS = {
-    "title-sentence": "error",
-    "title-tail": "error",
+    "title-sentence": "warn",
+    "title-tail": "warn",
     "title-length": "warn",
     "section-thin": "warn",
-    "section-unknown": "error",
-    "section-order": "error",
+    "section-unknown": "warn",
+    "section-order": "warn",
     "section-missing": "warn",
-    "section-mismatch": "error",
-    "body-sentence": "error",
-    "subtitle": "error",
-    "markdown": "error",
+    "section-mismatch": "warn",
+    "body-sentence": "warn",
+    "subtitle": "warn",
+    "markdown": "warn",
     "notes-missing": "warn",
-    "notes-korean": "error",
-    "notes-label": "error",
-    "notes-repeat": "error",
+    "notes-korean": "warn",
+    "notes-label": "warn",
+    "notes-repeat": "warn",
     "notes-paragraphs": "warn",
     "term-mix": "warn",
     "glossary": "warn",
@@ -29,7 +30,7 @@ CHECKS = {
     "internal-source": "error",
     "image-missing": "error",
     "image-format": "error",
-    "image-source": "error",
+    "image-source": "warn",
 }
 
 
@@ -65,7 +66,7 @@ def load_rules(deck_path: Path, deck: dict) -> dict:
 
     levels, patterns = dict(CHECKS), []
     for rule_id, rule in merged.items():
-        level = rule.get("level", "error")
+        level = rule.get("level", "warn")
         if level not in LEVELS:
             raise DeckError(f"규칙 {rule_id}: level은 error, warn, off 중 하나여야 합니다.")
         if "pattern" not in rule:

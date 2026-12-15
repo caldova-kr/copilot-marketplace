@@ -49,7 +49,7 @@ rules:
   - id: hygiene
     pattern: '위생'
     scope: [title, body]   # title, body, notes, all
-    level: error           # error, warn, off
+    level: warn            # warn(가이드), error(반드시 수정), off
     reason: 번역투 표현입니다.
     suggest: 보안 점검
 glossary:

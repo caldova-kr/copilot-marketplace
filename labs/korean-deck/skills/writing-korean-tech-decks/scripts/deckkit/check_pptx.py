@@ -128,7 +128,7 @@ def check(pptx_path: Path, deck=None) -> list:
                 for node in shape._element.iter(f"{A}srgbClr"):
                     text_color = any(parent.tag.endswith(("}rPr", "}defRPr", "}endParaRPr")) for parent in node.iterancestors())
                     if not text_color and node.get("val", "").upper() not in contract["colors"] | {"FFFFFF"}:
-                        add("error", "fill-contract", slide_id, field, f"테마 3색 밖의 채우기·선 색입니다: {node.get('val')}",
+                        add("warn", "fill-contract", slide_id, field, f"테마 3색 밖의 채우기·선 색입니다: {node.get('val')}",
                             "theme.colors 3색과 그 연한 톤만 사용")
             has_text = False
             for frame in _frames(shape):
@@ -145,11 +145,11 @@ def check(pptx_path: Path, deck=None) -> list:
                                 continue
                             font = run.font
                             if font.name and font.name not in contract["fonts"]:
-                                add("error", "font-contract", slide_id, field, f"테마에 없는 글꼴입니다: {font.name}")
+                                add("warn", "font-contract", slide_id, field, f"테마에 없는 글꼴입니다: {font.name}")
                             if font.size and font.size not in contract["sizes"]:
-                                add("error", "size-contract", slide_id, field, f"테마에 없는 글자 크기입니다: {font.size.pt:g}pt")
+                                add("warn", "size-contract", slide_id, field, f"테마에 없는 글자 크기입니다: {font.size.pt:g}pt")
                             if font.color and font.color.type == MSO_COLOR_TYPE.RGB and str(font.color.rgb) not in contract["colors"]:
-                                add("error", "color-contract", slide_id, field, f"테마에 없는 글자 색입니다: {font.color.rgb}")
+                                add("warn", "color-contract", slide_id, field, f"테마에 없는 글자 색입니다: {font.color.rgb}")
                 if frame.auto_size == MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE:
                     add("warn", "autofit", slide_id, field, "자동 글자 축소가 켜져 있어 크기 규칙이 흐트러집니다.", "상자를 키우거나 문구 줄이기")
             if has_text and shape.has_text_frame:

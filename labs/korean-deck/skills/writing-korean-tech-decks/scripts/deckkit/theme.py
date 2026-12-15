@@ -32,6 +32,26 @@ def template_font(prs):
     return None
 
 
+def template_colors(prs):
+    """Text, muted, accent and background from the template theme, following the master color map."""
+    master = prs.slide_masters[0]
+    scheme = etree.fromstring(master.part.part_related_by(RT.THEME).blob).find(f".//{A}clrScheme")
+    clr_map = master._element.find("{http://schemas.openxmlformats.org/presentationml/2006/main}clrMap")
+    if scheme is None or clr_map is None:
+        return {}
+
+    def slot(name):
+        node = scheme.find(f"{A}{clr_map.get(name, name)}")
+        value = next(iter(node), None) if node is not None else None
+        if value is None:
+            return None
+        found = value.get("val") if value.tag == f"{A}srgbClr" else value.get("lastClr")
+        return found.upper() if found and HEX.match(found) else None
+
+    colors = {"text": slot("tx1"), "muted": slot("tx2"), "accent": slot("accent1"), "background": slot("bg1")}
+    return {key: value for key, value in colors.items() if value}
+
+
 def resolve(deck: dict, template=None) -> dict:
     name = deck.get("preset") or "fluent"
     if name not in presets():
@@ -51,14 +71,16 @@ def resolve(deck: dict, template=None) -> dict:
         section = theme.get(key) or {}
         if not isinstance(section, dict) or set(section) - set(base[key]):
             raise DeckError(f"theme.{key}: {limit}만 지정할 수 있습니다 ({', '.join(base[key])}).")
-        merged = {**base[key], **section}
+        inherited = {k: v for k, v in (template_colors(template) if template is not None else {}).items() if k in base[key]}
+        merged = {**base[key], **(inherited if key == "colors" else {}), **section}
         for item, value in merged.items():
             if key == "sizes" and (not isinstance(value, (int, float)) or not 6 <= value <= 96):
                 raise DeckError(f"theme.sizes.{item}: 6~96 사이 pt 값이 필요합니다.")
             if key == "colors" and not HEX.match(str(value)):
                 raise DeckError(f"theme.colors.{item}: 6자리 16진수 색상이 필요합니다.")
         result[key] = {item: str(value).upper() for item, value in merged.items()} if key == "colors" else merged
-    background = str(theme.get("background", base["background"])).upper()
+    template_background = template_colors(template).get("background") if template is not None else None
+    background = str(theme.get("background", template_background or base["background"])).upper()
     if not HEX.match(background):
         raise DeckError("theme.background: 6자리 16진수 색상이 필요합니다.")
     result["background"] = background

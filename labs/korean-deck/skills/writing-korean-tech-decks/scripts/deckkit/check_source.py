@@ -57,7 +57,7 @@ def check(deck: dict, ruleset: dict, base: Path) -> list:
     levels = ruleset["levels"]
 
     def add(rule, slide_id, field, message, suggest="", level=None):
-        level = level or levels.get(rule, "error")
+        level = level or levels.get(rule, "warn")
         if level != "off":
             findings.append(Finding(level, slide_id, field, rule, message, suggest))
 
