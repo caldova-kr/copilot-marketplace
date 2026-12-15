@@ -164,6 +164,9 @@ def load_deck(path: Path) -> dict:
     for key, value in deck["language"].items():
         if value not in LANGUAGES:
             errors.append(f"language.{key}: ko 또는 en이어야 합니다.")
+    deck["sharing"] = deck.get("sharing", "external")
+    if deck["sharing"] not in ("internal", "external"):
+        errors.append("sharing: internal(사내 전용) 또는 external(외부 공유)이어야 합니다.")
     sources = deck.get("sources") or {}
     if not isinstance(sources, dict):
         errors.append("sources: 출처 id별 title, url 매핑이 필요합니다.")

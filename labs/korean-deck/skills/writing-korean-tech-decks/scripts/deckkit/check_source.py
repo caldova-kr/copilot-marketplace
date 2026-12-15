@@ -11,6 +11,7 @@ MARKDOWN = re.compile(r"\*\*|__\S")
 SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
 PAREN = re.compile(r"\([^)]*\)|（[^）]*）")
 TITLE_LIMIT = 20
+INTERNAL_HOSTS = re.compile(r"^https?://([a-z0-9-]+\.)*eng\.ms(/|$)", re.IGNORECASE)
 
 
 def _final_consonant(char: str) -> int:
@@ -120,6 +121,9 @@ def check(deck: dict, ruleset: dict, base: Path) -> list:
         for source in slide.get("sources", []):
             if source not in deck["sources"]:
                 add("source-unknown", sid, "sources", f"정의되지 않은 출처 id입니다: {source}", "deck.yaml sources에 추가")
+            elif deck["sharing"] != "internal" and INTERNAL_HOSTS.match(str(deck["sources"][source].get("url", ""))):
+                add("internal-source", sid, "sources", f"사내 전용 출처가 외부 공유 덱에 있습니다: {source}",
+                    "사내 전용 덱이면 sharing: internal, 아니면 공개 자료로 교체")
         if slide["kind"] == "image":
             image = Path(slide["image"])
             if image.suffix.lower() not in IMAGE_TYPES:

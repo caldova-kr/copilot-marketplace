@@ -8,15 +8,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from deckkit import build, check_pptx, check_source, model, pull, rules  # noqa: E402
+from deckkit import build, check_pptx, check_source, model, pull, render, rules  # noqa: E402
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "assets" / "example-deck.yaml"
-SOFFICE = (
-    "soffice",
-    "/Applications/LibreOffice.app/Contents/MacOS/soffice",
-    r"C:\Program Files\LibreOffice\program\soffice.exe",
-)
-
 
 def report(findings) -> int:
     errors = sum(1 for finding in findings if finding.level == "error")
@@ -77,15 +71,12 @@ def cmd_pull(args) -> int:
 
 def cmd_render(args) -> int:
     pptx = Path(args.pptx).resolve()
-    soffice = next((path for path in SOFFICE if shutil.which(path) or Path(path).is_file()), None)
+    soffice = render.find_soffice()
     if soffice is None:
         print("LibreOffice가 없어 렌더링하지 못했습니다. PowerPoint에서 직접 확인하세요.", file=sys.stderr)
         return 2
     out_dir = pptx.parent / "render"
-    out_dir.mkdir(exist_ok=True)
-    subprocess.run([soffice, "--headless", "--convert-to", "pdf", "--outdir", str(out_dir), str(pptx)],
-                   check=True, capture_output=True)
-    pdf = out_dir / f"{pptx.stem}.pdf"
+    pdf = render.to_pdf(pptx, out_dir, soffice)
     if shutil.which("pdftoppm"):
         subprocess.run(["pdftoppm", "-png", "-r", "80", str(pdf), str(out_dir / "slide")], check=True)
         print(f"슬라이드 이미지: {out_dir}")

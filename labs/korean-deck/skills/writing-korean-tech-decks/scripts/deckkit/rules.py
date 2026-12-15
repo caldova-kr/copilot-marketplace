@@ -26,6 +26,7 @@ CHECKS = {
     "term-mix": "warn",
     "glossary": "warn",
     "source-unknown": "error",
+    "internal-source": "error",
     "image-missing": "error",
     "image-format": "error",
     "image-source": "error",

@@ -70,6 +70,16 @@ class SourceCheckTest(DeckCase):
         )
         self.assertIn(("section-mismatch", "sec1"), {(f.rule, f.slide_id) for f in self.findings(deck)})
 
+    def test_internal_sources_only_in_internal_decks(self):
+        sources = {"eng": {"title": "Event Hubs 운영 가이드", "url": "https://eng.ms/docs/example"}}
+        slide = points("s01", "운영 기준", sources=["eng"])
+        external = {(f.rule, f.level, f.slide_id) for f in self.findings(base_deck(slide, sources=sources))}
+        self.assertIn(("internal-source", "error", "s01"), external)
+        internal = {f.rule for f in self.findings(base_deck(slide, sources=sources, sharing="internal"))}
+        self.assertNotIn("internal-source", internal)
+        with self.assertRaises(model.DeckError):
+            model.load_deck(self.write(base_deck(slide, sources=sources, sharing="public")))
+
     def test_flags_sentence_body_but_allows_terms(self):
         items = [{"term": "자동 확장", "text": "트래픽에 따라 자동으로 확장된다."},
                  "컨테이너는 이제 배포의 표준 단위입니다.",
