@@ -23,7 +23,27 @@ def metadata(data, fields, location):
             raise ValueError(f"{location}: {key} 문자열이 필요합니다.")
 
 
-def validate_skill(folder: Path):
+def validate_evals(folder: Path, name: str, required: bool):
+    path = folder / "evals" / "evals.json"
+    if not path.exists():
+        if required:
+            raise ValueError(f"{path}: 정식 플러그인 스킬은 evals/evals.json이 필요합니다.")
+        return
+    try:
+        data = json.loads(read(path))
+    except json.JSONDecodeError as error:
+        raise ValueError(f"{path}: evals JSON 형식 오류 - {error}") from error
+    if not isinstance(data, dict) or data.get("skill_name") != name:
+        raise ValueError(f"{path}: evals의 skill_name은 {name}이어야 합니다.")
+    cases = data.get("evals")
+    if not isinstance(cases, list) or not cases:
+        raise ValueError(f"{path}: evals 목록에 평가 예시가 1개 이상 필요합니다.")
+    for case in cases:
+        if not isinstance(case, dict) or not isinstance(case.get("prompt"), str) or not case["prompt"].strip():
+            raise ValueError(f"{path}: evals 항목마다 prompt가 필요합니다.")
+
+
+def validate_skill(folder: Path, require_evals=False):
     path = folder / "SKILL.md"
     match = re.fullmatch(r"---[ \t]*\n(.*?)\n---[ \t]*\n(.+)", read(path), re.S)
     if not match or not match[2].strip():
@@ -33,11 +53,25 @@ def validate_skill(folder: Path):
     except yaml.YAMLError as error:
         raise ValueError(f"{path}: {error}") from error
     metadata(fields, ("name", "description"), path)
-    if (fields["name"] != folder.name or len(folder.name) > 64
+    name, description = fields["name"], fields["description"]
+    if (name != folder.name or len(folder.name) > 64
             or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", folder.name)):
         raise ValueError(f"{path}: name과 폴더명을 같은 소문자 kebab-case로 지정하세요.")
-    if len(fields["description"]) > 1024:
+    if re.search(r"anthropic|claude", name):
+        raise ValueError(f"{path}: name에 예약어(anthropic, claude)를 쓸 수 없습니다.")
+    if len(description) > 1024:
         raise ValueError(f"{path}: description은 1024자 이하여야 합니다.")
+    if re.search(r"<[^>]+>", name + description):
+        raise ValueError(f"{path}: name과 description에 XML 태그를 쓸 수 없습니다.")
+    if "compatibility" in fields and (not isinstance(fields["compatibility"], str)
+                                      or not 0 < len(fields["compatibility"]) <= 500):
+        raise ValueError(f"{path}: compatibility는 1~500자 문자열이어야 합니다.")
+    meta = fields.get("metadata", {})
+    if not isinstance(meta, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in meta.items()):
+        raise ValueError(f"{path}: metadata는 문자열 키와 문자열 값의 매핑이어야 합니다.")
+    if len(match[2].splitlines()) > 500:
+        raise ValueError(f"{path}: SKILL.md 본문은 500줄 이하로 유지하고 상세 내용은 references로 나누세요.")
+    validate_evals(folder, name, require_evals)
 
 
 def validate(root: Path):
@@ -81,7 +115,7 @@ def validate(root: Path):
         if skills.exists():
             for skill in sorted(skills.iterdir()):
                 if skill.is_dir():
-                    validate_skill(skill)
+                    validate_skill(skill, require_evals=source.startswith("./plugins/"))
                 elif skill.name == "SKILL.md":
                     raise ValueError(f"{skill}: 스킬별 하위 폴더가 필요합니다.")
 

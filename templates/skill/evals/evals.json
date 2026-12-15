@@ -1,0 +1,11 @@
+{
+  "skill_name": "my-skill",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "사용자가 실제로 할 요청",
+      "expected_output": "스킬 없이 실행했을 때 부족했던 점이 해결된 기대 결과",
+      "files": []
+    }
+  ]
+}

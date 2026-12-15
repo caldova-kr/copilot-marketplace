@@ -1,6 +1,6 @@
 ---
 name: hello-world
-description: Use when the user explicitly requests the Caldova hello-world demo or asks for the 칼도바 설치 확인 인사.
+description: Replies with one fixed Caldova greeting to confirm the lab-example plugin is installed. Use only when the user explicitly asks for the Caldova hello-world demo or a 칼도바 설치 확인 인사, not for ordinary greetings.
 ---
 
 # Caldova 설치 확인 인사

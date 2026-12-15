@@ -11,6 +11,55 @@
 - 경로를 문자열로 이어 붙이지 말고 `pathlib` 또는 `node:path`를 사용하세요. 공백·한글이 있는 경로는 인용하고, 드라이브 문자나 홈 경로를 고정하지 마세요. 파일은 UTF-8로 읽고 CRLF와 LF를 모두 처리하세요.
 - `bash`, `sed`, `chmod`, `open`, `pbcopy` 등이 모든 환경에 있다고 가정하지 마세요. 추가 도구가 필요하면 OS별 설치 방법과 도구가 없을 때의 안내를 제공합니다.
 
+## 스킬 작성 기준
+
+[Agent Skills 사양](https://agentskills.io/specification)과 [Anthropic 스킬 작성 모범 사례](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices)를 따릅니다. 작성 흐름은 Anthropic의 [skill-creator](https://github.com/anthropics/skills/tree/main/skills/skill-creator)를 참고하세요. GitHub Copilot, Claude Code, Codex 등 같은 사양을 지원하는 에이전트에서 그대로 사용할 수 있습니다.
+
+### 평가부터 시작
+
+1. 사용자가 실제로 할 요청 2~3개를 정합니다.
+2. **스킬 없이** 에이전트에게 요청하고 결과를 기록합니다. 반복되는 실패, 빠진 맥락, 사용자가 매번 다시 지시하는 내용이 스킬에 넣을 내용입니다.
+3. 요청과 기대 결과를 스킬 폴더의 `evals/evals.json`에 저장합니다.
+4. 실패를 해결하는 데 필요한 지침만 작성합니다.
+5. 같은 요청을 스킬을 적용해 다시 실행하고 기준 결과와 비교합니다. 결과가 좋아질 때까지 지침을 고칩니다.
+
+```json
+{
+  "skill_name": "writing-release-notes",
+  "evals": [
+    {"id": 1, "prompt": "지난주 병합된 PR로 릴리스 노트 써 줘", "expected_output": "변경 유형별로 묶은 릴리스 노트", "files": []}
+  ]
+}
+```
+
+실험용은 `evals.json`이 선택 사항이고, 정식 승격 시에는 필수입니다.
+
+### 메타데이터
+
+| 필드 | 규칙 |
+| --- | --- |
+| `name` | 1~64자, 영문 소문자·숫자·하이픈, 폴더명과 동일, `anthropic`·`claude` 사용 불가. 동명사형 권장(`writing-release-notes`, `reviewing-terraform`) |
+| `description` | 1024자 이하, XML 태그 금지, **3인칭으로 무엇을 하는지 + 언제 쓰는지**. 사용자가 실제로 쓸 한국어 표현도 넣습니다. |
+| `compatibility` | 필요한 런타임·도구가 있을 때만 작성합니다(예: `Requires Python 3.9+`). 500자 이하. |
+| `license`, `metadata` | 선택 사항입니다. `metadata`는 문자열 키와 문자열 값만 씁니다. |
+
+에이전트는 시작할 때 `name`과 `description`만 보고 스킬을 고릅니다. 설명이 모호하면 스킬이 호출되지 않으므로, 해당 작업과 키워드를 구체적으로 적습니다.
+
+```yaml
+description: Drafts release notes from merged pull requests grouped by change type. Use when the user asks for release notes, a changelog, 릴리스 노트, or 변경 사항 정리, even if they do not mention pull requests.
+```
+
+### 본문과 파일 구성
+
+- **짧게 씁니다.** 에이전트가 이미 아는 일반 지식은 빼고, 이 작업에서만 필요한 판단 기준과 그 이유를 적습니다. `MUST`를 반복하기보다 왜 중요한지 설명합니다.
+- **자유도를 작업 위험에 맞춥니다.** 여러 방법이 가능하면 원칙만 제시하고, 순서가 틀리면 안 되는 작업은 정확한 명령이나 스크립트를 제공합니다.
+- **작업 순서와 검증 루프를 둡니다.** 여러 단계 작업에는 복사해 쓸 체크리스트를 제공하고, `검증 → 수정 → 재검증` 순서를 명시합니다.
+- **예시를 넣습니다.** 결과 형식이 중요하면 입력과 출력 예시를 보여 줍니다.
+- **용어를 통일하고 시점 표현을 피합니다.** "2026년 이후에는"처럼 곧 틀릴 내용은 쓰지 않습니다.
+- **필요할 때만 불러오게 나눕니다.** `SKILL.md` 본문은 500줄 이하로 유지합니다. 상세 자료는 `references/`, 실행 코드는 `scripts/`, 결과물 템플릿은 `assets/`에 두고 `SKILL.md`에서 한 단계로만 링크하며 언제 읽을지 적습니다. 300줄이 넘는 참고 문서에는 목차를 둡니다.
+- **스크립트가 문제를 직접 처리합니다.** 실패 원인과 해결 방법을 오류 메시지로 알려 주고, `python scripts/tool.py`처럼 인터프리터와 함께 실행하도록 안내합니다.
+- **설명과 동작을 일치시킵니다.** 설명에 없는 파일 변경, 외부 전송, 권한 상승을 하지 않습니다.
+
 ## 1. 설치 단위 정하기
 
 기존 플러그인에 스킬을 추가하거나, 별도로 설치할 수 있는 플러그인을 만드세요. 어떤 기능을 함께 제공할지는 제작자가 정합니다. 스킬 수에는 제한이 없습니다. 에이전트, MCP 서버, 훅을 추가한다면 [지원 형식](https://docs.github.com/en/copilot/reference/plugin-and-marketplace-reference)을 확인하고 대상 클라이언트와 권한을 명시하세요.
@@ -44,7 +93,8 @@ cp -R templates/skill labs/my-plugin/skills/my-skill
 
 - [plugin.json](templates/plugin/plugin.json): `name`, `version`, `description`을 작성합니다. 설치 명령에 쓰이는 `name`은 카탈로그 전체에서 고유해야 합니다.
 - [README.md](templates/plugin/README.md): 사용 예, 예상 결과, 외부 연결 및 권한을 설명합니다.
-- [SKILL.md](templates/skill/SKILL.md): `name`을 스킬 폴더명과 일치시키고, `description`에 호출 조건을 씁니다. 본문에는 수행할 작업과 결과 예시를 적습니다. 스킬 없이 다른 구성 요소만 제공하면 `skills` 폴더는 필요 없습니다.
+- [SKILL.md](templates/skill/SKILL.md): [스킬 작성 기준](#스킬-작성-기준)에 따라 `name`, `description`, 본문을 작성합니다. 스킬 없이 다른 구성 요소만 제공하면 `skills` 폴더는 필요 없습니다.
+- [evals.json](templates/skill/evals/evals.json): 스킬 없이 실행해 본 요청과 기대 결과를 적습니다.
 
 기존 플러그인에 스킬만 추가할 때는 스킬 템플릿만 복사하고 플러그인 설명서와 버전을 갱신하세요.
 
@@ -89,6 +139,7 @@ python -m unittest discover -s scripts
 GitHub Actions는 Windows와 macOS에서 위 구조 검사와 단위 테스트를 실행합니다. **CI 통과만으로 실제 스킬 동작이 검증되지는 않습니다.** 코드를 검토한 뒤 두 OS에서 각각 `copilot --plugin-dir ./labs/my-plugin`으로 새 세션을 열고 다음을 확인하세요.
 
 - [ ] 같은 예시 요청으로 스킬이 호출되고 문서에 적힌 결과가 나옵니다.
+- [ ] `evals.json`의 요청을 스킬 없이 실행한 결과보다 개선됩니다.
 - [ ] 일반 대화나 관련 없는 요청에는 동작하지 않습니다.
 - [ ] 파일을 다룬다면 공백·한글이 있는 경로에서, 도구를 쓴다면 필수 도구가 없을 때도 확인했습니다.
 
@@ -98,6 +149,6 @@ PR에는 설치할 사람, 바뀐 동작, 확인 방법과 추가 권한을 적�
 
 ## 5. 정식으로 승격하기
 
-실험 사용자의 피드백을 반영한 뒤 승격 PR을 엽니다. `labs/`에서 `plugins/`로 폴더를 옮기고, 플러그인과 카탈로그 양쪽에서 `lab-`을 제거합니다. `source`, 버전, 설명과 문서 링크도 갱신합니다. 리뷰에서는 사용 예의 재현 여부, 권한, 호환성 및 유지보수 담당자를 확인합니다.
+실험 사용자의 피드백을 반영한 뒤 승격 PR을 엽니다. 각 스킬에 `evals/evals.json`이 있어야 하며, PR에 스킬 적용 전후 결과 비교를 적습니다. `labs/`에서 `plugins/`로 폴더를 옮기고, 플러그인과 카탈로그 양쪽에서 `lab-`을 제거합니다. `source`, 버전, 설명과 문서 링크도 갱신합니다. 리뷰에서는 사용 예의 재현 여부, 권한, 호환성 및 유지보수 담당자를 확인합니다.
 
 이름이 바뀌면 설치 식별자도 달라집니다. 기존 사용자가 실험판을 제거하고 정식판을 설치하도록 이전 명령을 안내하세요. 자동으로 전환되지 않습니다.
