@@ -5,6 +5,7 @@ from pptx import Presentation
 from pptx.enum.dml import MSO_COLOR_TYPE
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 from pptx.enum.text import MSO_AUTO_SIZE
+from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
 
 from .model import DeckError, Finding
@@ -158,7 +159,8 @@ def check(pptx_path: Path, deck=None) -> list:
                 available = width - frame.margin_left - frame.margin_right
                 needed = frame.margin_top + frame.margin_bottom
                 for paragraph in frame.paragraphs:
-                    sizes = [run.font.size for run in paragraph.runs if run.font.size]
+                    # Field runs (slide numbers) are not in paragraph.runs, so read sizes from every rPr.
+                    sizes = [Pt(int(rpr.get("sz")) / 100) for rpr in paragraph._p.iter(qn("a:rPr")) if rpr.get("sz")]
                     size = max(sizes) if sizes else body_size
                     text = "".join(run.text for run in paragraph.runs)
                     if not frame.word_wrap and frame.word_wrap is not None:

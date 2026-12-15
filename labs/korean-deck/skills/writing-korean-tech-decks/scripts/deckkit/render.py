@@ -1,6 +1,9 @@
 import re
 import shutil
 import subprocess
+import sys
+import tempfile
+import zipfile
 from pathlib import Path
 
 CANDIDATES = (
@@ -18,13 +21,47 @@ def find_soffice():
     return None
 
 
+def _families() -> str:
+    if shutil.which("fc-list"):
+        return subprocess.run(["fc-list", ":", "family"], capture_output=True, text=True).stdout
+    folders = [Path("/Library/Fonts"), Path.home() / "Library" / "Fonts", Path("/System/Library/Fonts")]
+    return " ".join(path.stem for folder in folders if folder.is_dir() for path in folder.iterdir())
+
+
+def preview_font():
+    """A gothic font LibreOffice can see when Malgun Gothic (bundled with Office, not the OS) is missing."""
+    if sys.platform == "win32":
+        return None
+    families = _families().replace(" ", "").lower()
+    if "malgun" in families:
+        return None
+    for name in ("Apple SD Gothic Neo", "NanumGothic", "Noto Sans CJK KR"):
+        if name.replace(" ", "").lower() in families:
+            return name
+    return None
+
+
+def _with_font(pptx: Path, folder: Path, font: str) -> Path:
+    copy = folder / Path(pptx).name
+    with zipfile.ZipFile(pptx) as source, zipfile.ZipFile(copy, "w", zipfile.ZIP_DEFLATED) as target:
+        for item in source.infolist():
+            data = source.read(item.filename)
+            if item.filename.endswith(".xml"):
+                data = data.replace(b'typeface="Malgun Gothic"', f'typeface="{font}"'.encode("utf-8"))
+            target.writestr(item, data)
+    return copy
+
+
 def to_pdf(pptx: Path, out_dir: Path, soffice: str) -> Path:
     # The user's default LibreOffice profile keeps CJK font fallback; a fresh profile renders Hangul as boxes.
     out_dir.mkdir(parents=True, exist_ok=True)
     pdf = out_dir / f"{Path(pptx).stem}.pdf"
     pdf.unlink(missing_ok=True)
-    subprocess.run([soffice, "--headless", "--convert-to", "pdf", "--outdir", str(out_dir), str(pptx)],
-                   check=True, capture_output=True, timeout=300)
+    font = preview_font()
+    with tempfile.TemporaryDirectory() as folder:
+        source = _with_font(Path(pptx), Path(folder), font) if font else pptx
+        subprocess.run([soffice, "--headless", "--convert-to", "pdf", "--outdir", str(out_dir), str(source)],
+                       check=True, capture_output=True, timeout=300)
     if not pdf.is_file():
         raise RuntimeError("PDF가 만들어지지 않았습니다. 열려 있는 LibreOffice 창을 닫고 다시 실행하세요.")
     return pdf
