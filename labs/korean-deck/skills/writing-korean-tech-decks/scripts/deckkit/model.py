@@ -139,7 +139,8 @@ def _validate_slide(slide, where, errors):
                 for index, row in enumerate(rows):
                     rows[index] = _texts(row, f"{where}.table.rows[{index}]", errors)
                     if len(rows[index]) != len(table["header"]):
-                        errors.append(f"{where}.table.rows[{index}]: 열 수가 header와 다릅니다.")
+                        errors.append(f"{where}.table.rows[{index}]: 열 수가 header와 다릅니다. "
+                                      "쉼표가 들어간 값(1,024 등)은 따옴표로 감싸세요.")
     elif kind == "code" and "panels" in slide:
         panels = slide.get("panels")
         if not isinstance(panels, list) or len(panels) != 2:
@@ -205,6 +206,8 @@ def load_deck(path: Path) -> dict:
             continue
         source["title"] = _text(source.get("title"), f"sources.{key}.title", errors)
         source["url"] = _text(source.get("url"), f"sources.{key}.url", errors)
+        if source["url"] and not re.match(r"https?://[^/\s]+", source["url"]):
+            errors.append(f"sources.{key}.url: http:// 또는 https://로 시작하는 전체 주소가 필요합니다.")
     deck["sources"] = sources
     deck["sections"] = _texts(_given(deck, "sections", []), "sections", errors, minimum=0)
     if len(set(deck["sections"])) != len(deck["sections"]):

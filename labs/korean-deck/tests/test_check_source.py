@@ -22,6 +22,9 @@ class SourceCheckTest(DeckCase):
                                              points("s03", "AWS 람다 비교")))
         self.assertLessEqual({("warn", "title-sentence", "s01"), ("warn", "title-sentence", "s02")}, predicates)
         self.assertNotIn(("warn", "title-sentence", "s03"), predicates)
+        abstract = self.findings(base_deck(points("s01", "Kafka 프로토콜 차이"), points("s02", "Kafka와 Event Hubs 동작 비교")))
+        self.assertIn(("warn", "title-abstract", "s01"), abstract)
+        self.assertNotIn(("warn", "title-abstract", "s02"), abstract)
         names = self.findings(base_deck(points("s01", "오프셋 저장", ["__consumer_offsets 토픽"])))
         self.assertNotIn("markdown", {rule for _, rule, _ in names})
         negated = self.findings(base_deck(points("s01", "비공식 기준", ["unofficial reference 목록"])))
@@ -59,6 +62,7 @@ class SourceCheckTest(DeckCase):
             base_deck(glossary=False),
             base_deck(sources={"x": {"title": ["foo"]}}),
             base_deck(sources={"x": {"title": "문서"}}),
+            base_deck(sources={"x": {"title": "운영 문서", "url": "eng.ms/docs/example"}}),
         ]):
             with self.subTest(index), self.assertRaises(model.DeckError):
                 model.load_deck(self.write(deck))
@@ -82,6 +86,10 @@ class SourceCheckTest(DeckCase):
         missing_style = self.write(base_deck(style=["missing.yaml"]))
         with self.assertRaises(model.DeckError):
             rules.load_rules(missing_style, model.load_deck(missing_style))
+        uneven = {"id": "t1", "kind": "table", "title": "티어 범위", "notes": "범위입니다.",
+                  "table": {"header": ["티어", "범위"], "rows": [["Memory", "12GB", "1,920GB"]]}}
+        with self.assertRaisesRegex(model.DeckError, "따옴표"):
+            model.load_deck(self.write(base_deck(uneven)))
         crlf = self.write(base_deck(points("s01", "주요 기능")), newline="\r\n")
         self.assertEqual(model.load_deck(crlf)["slides"][0]["title"], "주요 기능")
 

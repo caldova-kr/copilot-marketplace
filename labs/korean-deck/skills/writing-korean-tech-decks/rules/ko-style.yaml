@@ -24,6 +24,13 @@ rules:
     reason: 청중·부제·목표 같은 작성 정보가 슬라이드에 노출됩니다.
     suggest: audience는 원고 메타데이터로만 관리
 
+  - id: title-abstract
+    pattern: '\S\s*차이\s*$'
+    scope: [title]
+    level: warn
+    reason: 무엇과 무엇이 어떻게 다른지 드러나지 않는 제목입니다.
+    suggest: "비교 대상을 드러내기 (예: Kafka와 Event Hubs 동작 비교)"
+
   - id: meta-agenda
     pattern: '오늘\s*(다룰|의)\s*내용|목차\s*[:：]'
     scope: [body]

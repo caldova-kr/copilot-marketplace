@@ -12,6 +12,7 @@
 | [Fluent System Icons](https://github.com/microsoft/fluentui-system-icons) | 범용 픽토그램 | MIT 라이선스. 덱을 배포할 때 저작권 고지와 MIT 허가 문구 전문을 부록 슬라이드나 함께 배포하는 LICENSE 파일에 넣음. 제품 로고 대신 쓰지 않음 |
 | PowerPoint 스톡 이미지 | 표지·마지막 장 | 아래 [표지와 마지막 장](#표지와-마지막-장) 방식으로만 사용 |
 | 오픈소스 프로젝트 이미지 | 개념 설명 | 라이선스가 허용할 때. `sources`에 `license` 기록(예: kubernetes.io 문서는 CC BY 4.0) |
+| 오픈소스 도구 화면 | 운영 도구 소개 | 공식 저장소에 공개된 스크린샷을 원본 그대로. `sources`에 저장소와 `license` 기록(예: Redis Insight는 SSPL) |
 | EngHub | 사내 운영·설계 자료 | 사내 전용. 원고에 `sharing: internal` 필요 |
 | 직접 만든 그림 | 공식 도식이 없을 때 | 상자·화살표 위주의 단순한 구성. 슬라이드에 `own: true` |
 
@@ -64,6 +65,10 @@ PowerPoint 스톡 이미지(삽입 → 그림 → 스톡 이미지)는 PowerPoin
 ## EngHub
 
 EngHub MCP 서버가 연결되어 있으면 `search`로 문서를 찾고 `fetch`로 본문과 이미지를 확인한다. EngHub 관련 스킬이 설치되어 있으면 그 지침을 따른다. `VPN REQUIRED` 오류가 나오면 사용자에게 사내 VPN 연결과 MCP 서버 재시작을 요청한다. 인증이 필요한 이미지를 받지 못하면 사용자에게 파일 저장을 요청한다. EngHub 자료가 들어간 덱은 `sharing: internal`로 두고, 외부 공유용 덱에는 공개 자료로 대체한다.
+
+## 화면 캡처
+
+포털·도구 화면은 현재 제품의 화면인지 확인한다. 이전 제품 이름이나 이전 UI가 보이는 캡처(예: Azure Managed Redis 소개에 Azure Cache for Redis 화면)는 쓰지 않는다. 한 페이지에 도식이 없으면 같은 서비스의 다른 Learn 문서(빠른 시작, 기능, 구성 문서)에서 찾는다.
 
 ## 형식
 
