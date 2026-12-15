@@ -22,10 +22,14 @@ def find_soffice():
 
 
 def _families() -> str:
+    found = ""
     if shutil.which("fc-list"):
-        return subprocess.run(["fc-list", ":", "family"], capture_output=True, text=True).stdout
-    folders = [Path("/Library/Fonts"), Path.home() / "Library" / "Fonts", Path("/System/Library/Fonts")]
-    return " ".join(path.stem for folder in folders if folder.is_dir() for path in folder.iterdir())
+        found = subprocess.run(["fc-list", ":", "family"], capture_output=True, text=True).stdout
+    # LibreOffice also loads fonts from its own user profile, which fc-list and the OS folders don't cover.
+    folders = [Path("/Library/Fonts"), Path.home() / "Library" / "Fonts",
+               Path.home() / "Library" / "Application Support" / "LibreOffice" / "4" / "user" / "fonts",
+               Path.home() / ".config" / "libreoffice" / "4" / "user" / "fonts"]
+    return found + " " + " ".join(path.stem for folder in folders if folder.is_dir() for path in folder.iterdir())
 
 
 def preview_font():
@@ -35,7 +39,8 @@ def preview_font():
     families = _families().replace(" ", "").lower()
     if "malgun" in families:
         return None
-    for name in ("Apple SD Gothic Neo", "NanumGothic", "Noto Sans CJK KR"):
+    # Apple SD Gothic Neo is left out: LibreOffice on macOS doesn't resolve it and falls back to a serif for Latin text.
+    for name in ("NanumGothic", "Noto Sans CJK KR"):
         if name.replace(" ", "").lower() in families:
             return name
     return None

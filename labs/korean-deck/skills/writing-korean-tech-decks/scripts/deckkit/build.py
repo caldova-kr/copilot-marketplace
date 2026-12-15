@@ -227,11 +227,19 @@ class Painter:
         inner = title_top + Inches(0.7)
         if text:
             text_height = Inches(0.8) if items else max(y + h - pad - inner, Inches(0.4))
-            self.text(slide, f"{sid}:{base}.text", (x + pad, inner, w - 2 * pad, text_height), text, size="caption",
+            self.text(slide, f"{sid}:{base}.text", (x + pad, inner, w - 2 * pad, text_height), text,
                       color="muted", align=align)
             inner += text_height
         if items:
             self.items_column(slide, sid, f"{base}.items.", items, (x + pad, inner, w - 2 * pad, y + h - pad - inner))
+
+    @staticmethod
+    def tile_height(height, entries, head=False, numbered=True):
+        """Fit tiles to their content (title, text, items) so short cards don't leave empty boxes."""
+        top = Inches(0.84) if head else Inches(0.26) + (Inches(0.3) if numbered else 0)
+        needed = max(top + Inches(0.7) + (Inches(0.9) if entry.get("text") else 0)
+                     + len(entry.get("items") or []) * (ROW + Inches(0.15)) + Inches(0.3) for entry in entries)
+        return min(height, max(needed, Inches(2.2)))
 
     # -- slide scaffolding -----------------------------------------------
     def new_slide(self, layout, background=None):
@@ -397,7 +405,7 @@ class Painter:
             tile_width = Emu(int((width - GAP * (len(items) - 1)) / len(items)))
             for index, item in enumerate(items):
                 self.tile(slide, sid, f"items.{index}", f"_tile.{index}",
-                          (left + (tile_width + GAP) * index, top, tile_width, min(height, Inches(3.2))),
+                          (left + (tile_width + GAP) * index, top, tile_width, self.tile_height(height, items)),
                           item["term"], item.get("text"), number=index + 1, title_field="term")
             return
         if self.grid:
@@ -439,7 +447,7 @@ class Painter:
         if self.grid:
             for index, card in enumerate(cards):
                 self.tile(slide, sid, f"cards.{index}", f"_card.{index}",
-                          (left + (card_width + GAP) * index, top, card_width, min(height, Inches(4.0))),
+                          (left + (card_width + GAP) * index, top, card_width, self.tile_height(height, cards)),
                           card["title"], card.get("text"), card.get("items"), number=index + 1)
             return
         card_height = min(height, Inches(3.6))
@@ -466,7 +474,8 @@ class Painter:
             head, pad = Inches(0.6), Inches(0.2)
             for index, column in enumerate(spec["columns"]):
                 x = left + (column_width + GAP) * index
-                y, box_height = top, min(height, Inches(4.0))
+                longest = max(len(item["items"]) for item in spec["columns"])
+                y, box_height = top, min(height, max(Inches(2.2), head + 2 * pad + longest * (ROW + Inches(0.15))))
                 self.outline(slide, f"{sid}:_column.{index}", (x, y, column_width, box_height))
                 self.rect(slide, f"{sid}:_band.{index}", (x, y, column_width, head), "text")
                 self.text(slide, f"{sid}:columns.{index}.title", (x + pad, y, column_width - 2 * pad, head),
@@ -489,7 +498,7 @@ class Painter:
         arrow = Inches(0.35)
         step_width = Emu(int((width - arrow * (len(steps) - 1)) / len(steps)))
         if self.grid:
-            box_height = min(height, Inches(2.6))
+            box_height = self.tile_height(height, steps, head=True)
             for index, step in enumerate(steps):
                 x = left + (step_width + arrow) * index
                 self.tile(slide, sid, f"steps.{index}", f"_steps.{index}", (x, top, step_width, box_height),
