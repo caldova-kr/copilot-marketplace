@@ -74,5 +74,20 @@ class PullTest(DeckCase):
                                         ("added", "crd", table_name, "", "추가 표\t새 내용")])
 
 
+    def test_code_indentation_edits_are_kept(self):
+        path = self.write(all_kinds_deck(self.dir))
+        deck = model.load_deck(path)
+        out = self.dir / "out.pptx"
+        build.build(deck, path, out)
+        prs = Presentation(str(out))
+        slide = next(item for item in prs.slides if any(shape.name == "pan:panels.0.code" for shape in item.shapes))
+        code = shape(slide, "pan:panels.0.code").text_frame.paragraphs[0].runs[0]
+        code.text = "    " + code.text
+        edited = self.dir / "들여쓰기.pptx"
+        prs.save(str(edited))
+        self.assertEqual([(c.kind, c.slide_id, c.field) for c in pull.diff(edited, deck)],
+                         [("changed", "pan", "panels.0.code")])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -8,7 +8,7 @@ HANGUL = re.compile("[가-힣]")
 IMAGE_TYPES = (".png", ".jpg", ".jpeg", ".gif")
 TAIL = re.compile(r"[:：]\s|\s[—–-]\s|→|->")
 LABEL = re.compile(r"^\s*\[[^\]\n]{1,20}\]", re.MULTILINE)
-MARKDOWN = re.compile(r"\*\*|__\S")
+MARKDOWN = re.compile(r"\*\*[^*\n]+\*\*|(?<!\w)__[^_\s][^_\n]*__(?!\w)")  # paired markers only, so __consumer_offsets is fine
 SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
 WORD_SPLIT = re.compile(r"[·/\-]")
 NOUNS_ENDING_LIKE_VERBS = ("어젠다", "아젠다", "레이다", "판다", "람다")

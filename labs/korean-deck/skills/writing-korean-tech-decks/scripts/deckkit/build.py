@@ -1,4 +1,5 @@
 import io
+import re
 import uuid
 import zipfile
 from pathlib import Path
@@ -83,6 +84,12 @@ def _blend(color: str, ground: str, alpha: float) -> str:
     """The solid color a fill of `color` at `alpha` shows on top of `ground`."""
     channels = [round(int(color[i:i + 2], 16) * alpha + int(ground[i:i + 2], 16) * (1 - alpha)) for i in (0, 2, 4)]
     return "".join(f"{value:02X}" for value in channels)
+
+
+def _short_url(url: str) -> str:
+    """Display form of a source URL: no scheme, and no locale segment on Learn (the link still resolves)."""
+    url = re.sub(r"^https?://(www\.)?", "", url)
+    return re.sub(r"^(learn\.microsoft\.com)/[a-z]{2}-[a-z]{2}/", r"\1/", url)
 
 
 def _layout(prs, kind):
@@ -324,36 +331,69 @@ class Painter:
         used = []
         for spec in self.deck["slides"]:
             used += [key for key in spec.get("sources", []) if key in self.deck["sources"] and key not in used]
+        if not used:
+            return
         self.dark = False
-        number = 0
-        while number < len(used):
-            slide = self.new_slide(self.title_layout)
-            box = self.header(slide, {"id": "_references", "title": "참고 문서"})
-            frame = self.text(slide, "_references:list", box, "").text_frame
-            # Fill by measured height so long titles or small templates move sources to the next slide.
-            room, first = box[3] - Inches(0.2), number
-            while number < len(used):
-                source = self.deck["sources"][used[number]]
-                needed = self.reference_height(f"{number + 1}. {source['title']}  {source.get('url', '')}", box[2])
-                if number > first and needed > room:
+        entries = [(f"{number}. {self.deck['sources'][key]['title']}", _short_url(self.deck["sources"][key].get("url", "")))
+                   for number, key in enumerate(used, start=1)]
+        slide, box = self.reference_slide()
+        # One slide is preferred: body size in one column, then caption size in two columns; split only if both overflow.
+        layouts = [("body", 1), ("caption", 2)]
+        size, columns = next((layout for layout in layouts if self.reference_fits(entries, box, *layout)), layouts[-1])
+        width = Emu(int((box[2] - GAP * (columns - 1)) / columns))
+        index = 0
+        while index < len(entries):
+            for column in range(columns):
+                frame = self.text(slide, f"_references:list{'.' + str(column) if column else ''}",
+                                  (box[0] + (width + GAP) * column, box[1], width, box[3]), "").text_frame
+                room, first = box[3] - Inches(0.2), index
+                while index < len(entries):
+                    needed = self.reference_height(entries[index], width, size)
+                    if index > first and needed > room:
+                        break
+                    room -= needed
+                    title, url = entries[index]
+                    paragraph = frame.paragraphs[0] if index == first else frame.add_paragraph()
+                    paragraph.space_after = Pt(3)
+                    run = paragraph.add_run()
+                    run.text = title
+                    self.style(run, size=size)
+                    if url:
+                        paragraph.add_line_break()
+                        link = paragraph.add_run()
+                        link.text = url
+                        self.style(link, size="caption", color="muted")
+                    index += 1
+                if index >= len(entries):
                     break
-                room -= needed
-                number += 1
-                paragraph = frame.paragraphs[0] if number == first + 1 else frame.add_paragraph()
-                paragraph.space_after = Pt(8)
-                run = paragraph.add_run()
-                run.text = f"{number}. {source['title']}"
-                self.style(run)
-                if source.get("url"):
-                    link = paragraph.add_run()
-                    link.text = f"  {source['url']}"
-                    self.style(link, size="caption", color="muted")
             self.page_number(slide, "_references")
             self.drop_unused_placeholders(slide)
+            if index < len(entries):
+                slide, box = self.reference_slide()
 
-    def reference_height(self, text, width):
-        size = Pt(self.theme["sizes"]["body"])
-        return len(text_wrap(text, size, width - Inches(0.2))) * size * 1.2 + Pt(8)
+    def reference_slide(self):
+        slide = self.new_slide(self.title_layout)
+        return slide, self.header(slide, {"id": "_references", "title": "참고 문서"})
+
+    def reference_fits(self, entries, box, size, columns):
+        width = Emu(int((box[2] - GAP * (columns - 1)) / columns))
+        heights, room, column = [self.reference_height(entry, width, size) for entry in entries], box[3] - Inches(0.2), 0
+        left = room
+        for height in heights:
+            if height > left:
+                column, left = column + 1, room
+                if column >= columns:
+                    return False
+            left -= height
+        return True
+
+    def reference_height(self, entry, width, size="body"):
+        title, url = entry
+        title_size, url_size = Pt(self.theme["sizes"][size]), Pt(self.theme["sizes"]["caption"])
+        lines = len(text_wrap(title, title_size, width - Inches(0.2))) * title_size
+        if url:
+            lines += len(text_wrap(url, url_size, width - Inches(0.2))) * url_size
+        return lines * 1.2 + Pt(3)
 
     # -- kinds --------------------------------------------------------------
     def add(self, spec):

@@ -22,6 +22,8 @@ class SourceCheckTest(DeckCase):
                                              points("s03", "AWS 람다 비교")))
         self.assertLessEqual({("warn", "title-sentence", "s01"), ("warn", "title-sentence", "s02")}, predicates)
         self.assertNotIn(("warn", "title-sentence", "s03"), predicates)
+        names = self.findings(base_deck(points("s01", "오프셋 저장", ["__consumer_offsets 토픽"])))
+        self.assertNotIn("markdown", {rule for _, rule, _ in names})
         negated = self.findings(base_deck(points("s01", "비공식 기준", ["unofficial reference 목록"])))
         self.assertNotIn("meta-official", {rule for _, rule, _ in negated})
 

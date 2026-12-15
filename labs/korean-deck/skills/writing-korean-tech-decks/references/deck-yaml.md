@@ -31,6 +31,7 @@
 - {id: cover, kind: cover, title: GitHub Actions, subtitle: CI/CD 자동화 입문}   # 부제는 표지에만
 - {id: closing, kind: cover, title: Q&A}                                         # 마지막에 두면 마감 슬라이드
 - {id: part1, kind: section, title: 개념}                                       # 섹션당 2장 이상일 때만
+# 참고 문서 슬라이드는 자동 생성: 한 장에 들어가면 한 장(본문 크기 1열 → 캡션 크기 2열), 넘칠 때만 나눔
 - id: triggers
   kind: points                     # 용어 + 짧은 설명 목록, 2~6개 권장
   items:

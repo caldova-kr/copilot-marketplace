@@ -139,6 +139,16 @@ class BuildTest(DeckCase):
         deck, prs, out = self.build(deck)
         self.assert_clean(deck, out)
 
+    def test_references_fit_one_slide_before_splitting(self):
+        sources = {f"s{n}": {"title": f"Azure Container Apps 문서 {n}",
+                             "url": f"https://learn.microsoft.com/ko-kr/azure/container-apps/page-{n}"} for n in range(20)}
+        deck = all_kinds_deck(self.dir, sources={**all_kinds_deck(self.dir)["sources"], **sources})
+        deck["slides"][2]["sources"] = list(sources)
+        deck, prs, out = self.build(deck)
+        pages = [slide for slide in prs.slides if any(item.name.startswith("_references:") for item in slide.shapes)]
+        self.assertEqual(len(pages), 1)
+        self.assert_clean(deck, out)
+
     def test_dark_template_text_stays_readable(self):
         template = Presentation()
         template.slide_width, template.slide_height = Inches(13.333), Inches(7.5)

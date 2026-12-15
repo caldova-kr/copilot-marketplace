@@ -21,6 +21,13 @@ def _norm(text: str) -> str:
     return text.replace("\r\n", "\n").replace("\v", "\n").strip()
 
 
+def _norm_field(field: str, text: str) -> str:
+    """Code keeps its indentation; only line endings and trailing blank lines are normalized."""
+    if field == "code" or field.endswith(".code"):
+        return text.replace("\r\n", "\n").replace("\v", "\n").rstrip("\n")
+    return _norm(text)
+
+
 def _shape_text(shape) -> str:
     if shape.has_text_frame:
         return _norm(shape.text_frame.text)
@@ -57,13 +64,13 @@ def diff(pptx_path: Path, deck: dict) -> list:
                 changes.append(Change(f"slide{number}", "notes", "", notes, "added"))
             continue
         positions[sid] = number
-        expected = {field: _norm(text) for field, text in text_fields(specs[sid])}
+        expected = {field: _norm_field(field, text) for field, text in text_fields(specs[sid])}
         expected["notes"] = _norm(specs[sid].get("notes", ""))
         label = next((shape for shape in all_shapes(slide.shapes) if shape.name == f"{sid}:_section"), None)
         # Covers and dividers never show the section label, so only content slides are compared.
         if specs[sid].get("section") and specs[sid]["kind"] not in ("cover", "section"):
             expected["section"] = _norm(specs[sid]["section"])
-        actual = {field: _norm(text) for owner, field, text in read_fields(slide) if owner == sid}
+        actual = {field: _norm_field(field, text) for owner, field, text in read_fields(slide) if owner == sid}
         if "section" in expected and label is not None and label.has_text_frame:
             actual["section"] = _norm(label.text_frame.text)
         actual["notes"] = _norm(slide.notes_slide.notes_text_frame.text) if slide.has_notes_slide else ""
