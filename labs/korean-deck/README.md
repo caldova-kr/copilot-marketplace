@@ -20,7 +20,7 @@ copilot plugin install lab-korean-deck@caldova
 | `fluent` | 흰 배경, 파란색 강조, 띠 표지 | 범용 기술 발표(기본) |
 | `architecture` | 남색 표지·구분 화면, 테두리 있는 둥근 패널 | 서비스 구성·아키텍처 설명 |
 | `executive` | 남색과 골드, 어두운 표지 | 임원 보고·제안 |
-| `session` | Build·Ignite 세션 덱의 밝은 버전: 붙은 격자 셀, 픽셀 모티프 | 기술 세션·데모 |
+| `session` | 상단 러닝 헤더·하단 남색 띠, 남색 상단 바 카드, 남색 표지 | 기술 세션·워크숍 |
 | `report` | 촘촘한 글자 크기, 상단 섹션 태그 | 테스트 결과·운영 보고서 |
 
 회사나 Microsoft 공식 템플릿을 쓰려면 각자 PC의 파일 경로를 원고 `template`에 지정합니다. 공식 템플릿 파일은 이 저장소에 넣지 않습니다.

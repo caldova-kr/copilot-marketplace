@@ -8,9 +8,8 @@ from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 from .model import DeckError
 
 PRESETS = Path(__file__).resolve().parents[2] / "assets" / "styles"
-LAYOUT = {"cover": ("bar", "dark", "plain"), "dividers": ("light", "dark"), "panels": ("filled", "outlined", "grid"),
-          "section_label": ("text", "tag"), "motif": ("none", "pixels"),
-          "title": ("left", "center")}
+LAYOUT = {"cover": ("bar", "dark"), "dividers": ("light", "dark"), "panels": ("filled", "outlined", "grid"),
+          "section_label": ("text", "tag"), "frame": ("none", "bars")}
 # Shape fills reuse the three theme colors at reduced opacity, so the palette never grows.
 TINTS = {"surface": ("muted", 12), "soft": ("accent", 15), "solid": ("muted", 100)}
 HEX = re.compile(r"^[0-9A-Fa-f]{6}$")
@@ -67,7 +66,7 @@ def resolve(deck: dict, template=None) -> dict:
     font = theme.get("font") or (template_font(template) if template is not None else None) or base["font"]
     if not isinstance(font, str) or not font.strip():
         raise DeckError("theme.font: 글꼴 이름 하나가 필요합니다.")
-    result = {"font": font, "layout": {"motif": "none", "title": "left", **base["layout"]}}
+    result = {"font": font, "layout": {"frame": "none", **base["layout"]}}
     for key, limit in (("sizes", "제목·본문·캡션 3단계"), ("colors", "text·muted·accent 3색")):
         section = theme.get(key) or {}
         if not isinstance(section, dict) or set(section) - set(base[key]):

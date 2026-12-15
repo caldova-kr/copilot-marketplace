@@ -17,6 +17,7 @@ from .theme import TINTS, resolve
 
 TITLE_TYPES = (PP_PLACEHOLDER.TITLE, PP_PLACEHOLDER.CENTER_TITLE)
 GAP = Inches(0.3)
+FOOTER = Inches(0.4)
 ROW = Inches(0.45)
 
 
@@ -106,6 +107,8 @@ class Painter:
 
     # -- text primitives -------------------------------------------------
     def color(self, name):
+        if name == "white":
+            return "FFFFFF"
         return self.theme["background"] if name == "background" else self.theme["colors"][name]
 
     def style(self, run, size="body", color="text", bold=False):
@@ -175,52 +178,56 @@ class Painter:
         return self.theme["layout"]["panels"] == "grid"
 
     @property
-    def centered(self):
-        return self.theme["layout"]["title"] == "center" and not self.templated
+    def framed(self):
+        return self.theme["layout"]["frame"] == "bars" and not self.templated
+
+    def running_header(self, slide, sid, section):
+        half = Emu(int((self.width - 2 * self.margin) / 2))
+        self.text(slide, f"{sid}:_deck", (self.margin, Inches(0.3), half, Inches(0.3)), self.deck["title"],
+                  MSO_ANCHOR.MIDDLE, size="caption", color="muted", bold=True)
+        if section:
+            self.text(slide, f"{sid}:_section", (self.margin + half, Inches(0.3), half, Inches(0.3)), section,
+                      MSO_ANCHOR.MIDDLE, size="caption", bold=True, align=PP_ALIGN.RIGHT)
+
+    def footer_band(self, slide, sid):
+        self.rect(slide, f"{sid}:_footer", (0, self.height - FOOTER, self.width, FOOTER), "text")
 
     def outline(self, slide, name, box):
-        shape = self.rect(slide, name, box, "background")
-        shape.line.color.rgb = RGBColor.from_string(self.theme["colors"]["text"])
+        shape = self.rect(slide, name, box, "white")
+        shape.line.color.rgb = RGBColor.from_string(self.theme["colors"]["muted"])
         shape.line.width = Pt(0.75)
         return shape
 
     def tile(self, slide, sid, base, decor, box, title, text=None, items=None, number=None, title_field="title",
-             corner=False):
-        """Grid cell: number and title on top, details in a tinted lower band. Cells sit edge to edge."""
+             head=False):
+        """Card with a navy top bar (or a navy header block holding the number) and left-aligned content."""
         x, y, w, h = box
         pad = Inches(0.2)
         self.outline(slide, f"{sid}:{decor}", box)
-        upper = int(h * 0.5) if (text or items) else h
-        align = None if corner or items else PP_ALIGN.CENTER
-        title_top = y + pad
-        if number is not None:
-            side = Inches(0.26) if corner else Inches(0.42)
-            bx, by = (x, y) if corner else (x + Emu(int((w - side) / 2)), y + Inches(0.3))
-            badge = self.rect(slide, f"{sid}:{decor}.no", (bx, by, side, side), "accent")
-            self.fill_frame(badge.text_frame, str(number), size="caption", color="background", bold=True,
+        align = None
+        if head:
+            block = self.rect(slide, f"{sid}:{decor}.head", (x, y, w, Inches(0.42)), "text")
+            self.fill_frame(block.text_frame, f"{number:02d}", size="caption", color="background", bold=True,
                             align=PP_ALIGN.CENTER)
-            frame = badge.text_frame
-            frame.vertical_anchor = MSO_ANCHOR.MIDDLE
-            frame.margin_left = frame.margin_right = frame.margin_top = frame.margin_bottom = 0
-            title_top = y + Inches(0.45) if corner else by + side + Inches(0.15)
-        self.text(slide, f"{sid}:{base}.{title_field}", (x + pad, title_top, w - 2 * pad, y + upper - pad - title_top),
-                  title, size="body", align=align)
-        if not (text or items):
-            return
-        self.rect(slide, f"{sid}:{decor}.band", (x, y + upper, w, h - upper), "surface")
-        inner = y + upper + pad
+            block.text_frame.vertical_anchor = MSO_ANCHOR.MIDDLE
+            title_top, align = y + Inches(0.42) + pad, PP_ALIGN.CENTER
+        else:
+            self.rect(slide, f"{sid}:{decor}.bar", (x, y, w, Inches(0.06)), "text")
+            title_top = y + Inches(0.06) + pad
+            if number is not None:
+                self.text(slide, f"{sid}:{decor}.no", (x + pad, title_top, w - 2 * pad, Inches(0.3)), f"{number:02d}",
+                          size="caption", color="accent", bold=True)
+                title_top += Inches(0.3)
+        self.text(slide, f"{sid}:{base}.{title_field}", (x + pad, title_top, w - 2 * pad, Inches(0.6)), title,
+                  size="body", bold=True, align=align)
+        inner = title_top + Inches(0.7)
         if text:
-            text_height = Inches(0.7) if items else y + h - pad - inner
+            text_height = Inches(0.8) if items else max(y + h - pad - inner, Inches(0.4))
             self.text(slide, f"{sid}:{base}.text", (x + pad, inner, w - 2 * pad, text_height), text, size="caption",
-                      align=align)
+                      color="muted", align=align)
             inner += text_height
         if items:
             self.items_column(slide, sid, f"{base}.items.", items, (x + pad, inner, w - 2 * pad, y + h - pad - inner))
-
-    def grid_box(self, top, height, wanted=Inches(3.0)):
-        """Vertically centre a grid of the wanted height inside the content area."""
-        size = min(height, wanted)
-        return top + Emu(int((height - size) / 2)), size
 
     # -- slide scaffolding -----------------------------------------------
     def new_slide(self, layout, background=None):
@@ -248,8 +255,10 @@ class Painter:
         else:
             title_top, title_bottom = Inches(0.8), Inches(1.6)
             self.text(slide, f"{sid}:title", (left, title_top, width, title_bottom - title_top), spec["title"],
-                      MSO_ANCHOR.MIDDLE, size="title", bold=True, align=PP_ALIGN.CENTER if self.centered else None)
-        if spec.get("section") and title_top >= Inches(0.45):
+                      MSO_ANCHOR.MIDDLE, size="title", bold=True)
+        if self.framed:
+            self.running_header(slide, sid, spec.get("section"))
+        elif spec.get("section") and title_top >= Inches(0.45):
             if self.theme["layout"]["section_label"] == "tag":
                 size = self.theme["sizes"]["caption"]
                 tag_width = Pt(size * (len(spec["section"]) + 2)) + Inches(0.2)
@@ -258,40 +267,21 @@ class Painter:
                 self.tint(tag.fill, "soft")
             else:
                 self.text(slide, f"{sid}:_section", (left, title_top - Inches(0.4), width, Inches(0.35)), spec["section"],
-                          MSO_ANCHOR.BOTTOM, size="caption", color="accent", bold=True,
-                          align=PP_ALIGN.CENTER if self.centered else None)
+                          MSO_ANCHOR.BOTTOM, size="caption", color="accent", bold=True)
         top = title_bottom + Inches(0.2)
         bottom = self.height - Inches(0.85)
         return left, top, width, max(bottom - top, Inches(1))
 
-    def pixels(self, slide, sid, kind):
-        """Pixel motif from palette tints: columns of blocks on the cover, a grey staircase on dividers."""
-        if kind == "section":
-            unit = Inches(0.55)
-            cells = [(0, 0, "muted", 35), (1, 0, "text", 75), (2, 0, "muted", 60), (0, 1, "muted", 55),
-                     (1, 1, "muted", 25), (0, 2, "muted", 45)]
-            for index, (col, row, color, opacity) in enumerate(cells):
-                self.rect(slide, f"{sid}:_pixel.{index}",
-                          (self.width - unit * (col + 1), self.height - unit * (row + 1), unit, unit), (color, opacity))
-            return
-        unit, block = Inches(0.2), 3
-        palette = [("accent", 100), ("text", 100), ("accent", 55), ("muted", 45), ("accent", 25), ("text", 60)]
-        tops, bottoms = [3, 6, 12, 9, 5, 11, 2, 8], [9, 5, 12, 6, 15, 7, 11, 4]
-        x0 = int(self.width * 0.6)
-        index = 0
-        for col, (top_blocks, bottom_blocks) in enumerate(zip(tops, bottoms)):
-            x = x0 + unit * col
-            for start, count in ((0, top_blocks), (self.height - unit * bottom_blocks, bottom_blocks)):
-                for k in range(0, count, block):
-                    rows = min(block, count - k)
-                    self.rect(slide, f"{sid}:_pixel.{index}", (x, start + unit * k, unit, unit * rows),
-                              palette[(col * 2 + k // block) % len(palette)])
-                    index += 1
-
     def page_number(self, slide, sid):
-        box = (self.width - self.margin - Inches(1.2), self.height - Inches(0.6), Inches(1.2), Inches(0.35))
-        shape = self.text(slide, f"{sid}:_page", box, "‹#›", MSO_ANCHOR.BOTTOM, size="caption", color="muted",
-                          align=PP_ALIGN.RIGHT)
+        if self.framed:
+            self.footer_band(slide, sid)
+            box = (self.width - self.margin - Inches(1.2), self.height - FOOTER, Inches(1.2), FOOTER)
+            shape = self.text(slide, f"{sid}:_page", box, "‹#›", MSO_ANCHOR.MIDDLE, size="caption", color="background",
+                              align=PP_ALIGN.RIGHT)
+        else:
+            box = (self.width - self.margin - Inches(1.2), self.height - Inches(0.6), Inches(1.2), Inches(0.35))
+            shape = self.text(slide, f"{sid}:_page", box, "‹#›", MSO_ANCHOR.BOTTOM, size="caption", color="muted",
+                              align=PP_ALIGN.RIGHT)
         run = shape.text_frame.paragraphs[0].runs[0]._r
         field = run.makeelement(qn("a:fld"), {"id": "{%s}" % str(uuid.uuid4()).upper(), "type": "slidenum"})
         for child in list(run):
@@ -329,11 +319,8 @@ class Painter:
         slide = self.new_slide(self.cover_layout if kind == "cover" else self.title_layout,
                                self.theme["colors"]["text"] if dark else None)
         self.dark = dark
-        motif = self.theme["layout"]["motif"] == "pixels" and not self.templated and not dark
-        if kind in ("cover", "section") and motif:
-            self.pixels(slide, spec["id"], kind)
         getattr(self, f"kind_{kind}")(slide, spec)
-        if kind != "cover" and not (kind == "section" and motif):
+        if kind != "cover":
             self.page_number(slide, spec["id"])
         if spec.get("notes"):
             self.fill_notes(slide, spec["notes"])
@@ -352,7 +339,7 @@ class Painter:
         if self.dark and _contrast(self.theme["colors"]["accent"], self.theme["colors"]["text"]) < 4.5:
             sub = "background"
         if title is None:
-            if not self.dark and self.theme["layout"]["cover"] == "bar":
+            if not self.dark:
                 self.rect(slide, f"{sid}:_accent", (0, 0, Inches(0.28), self.height), "accent")
             title = self.text(slide, f"{sid}:title", (left, Inches(2.4), width, Inches(1.4)), spec["title"],
                               MSO_ANCHOR.BOTTOM, size="title", color=ink, bold=True)
@@ -366,6 +353,8 @@ class Painter:
             else:
                 self.text(slide, f"{sid}:subtitle", (left, title.top + title.height + Inches(0.2), width, Inches(0.6)),
                           spec["subtitle"], color=sub)
+        if self.framed and self.dark:
+            self.rect(slide, f"{sid}:_rule", (left, Inches(5.0), Inches(2.4), Inches(0.05)), "accent")
 
     def kind_section(self, slide, spec):
         sid = spec["id"]
@@ -373,9 +362,11 @@ class Painter:
         if title is not None:
             self.header(slide, spec, "background" if self.dark else "text")
             return
-        if self.centered or (self.theme["layout"]["motif"] == "pixels" and not self.templated):
-            self.text(slide, f"{sid}:title", (self.margin, Inches(2.6), self.width - 2 * self.margin, Inches(1.2)),
-                      spec["title"], MSO_ANCHOR.MIDDLE, size="title", bold=True, align=PP_ALIGN.CENTER)
+        if self.framed:
+            left = Inches(1.1)
+            self.text(slide, f"{sid}:title", (left, Inches(2.6), self.width - 2 * left, Inches(1.2)), spec["title"],
+                      MSO_ANCHOR.BOTTOM, size="title", color="background" if self.dark else "text", bold=True)
+            self.rect(slide, f"{sid}:_rule", (left, Inches(4.1), Inches(2.4), Inches(0.05)), "accent")
             return
         self.rect(slide, f"{sid}:_accent", (self.margin, Inches(3.1), Inches(0.12), Inches(1.0)), "accent")
         self.text(slide, f"{sid}:title", (self.margin + Inches(0.35), Inches(3.1), self.width - 3 * self.margin, Inches(1.0)),
@@ -395,11 +386,11 @@ class Painter:
         left, top, width, height = self.header(slide, spec)
         items = spec["items"]
         if self.grid and 2 <= len(items) <= 4 and all(isinstance(item, dict) for item in items):
-            tile_width = Emu(int(width / len(items)))
-            y, box_height = self.grid_box(top, height, Inches(2.6))
+            tile_width = Emu(int((width - GAP * (len(items) - 1)) / len(items)))
             for index, item in enumerate(items):
-                self.tile(slide, sid, f"items.{index}", f"_tile.{index}", (left + tile_width * index, y, tile_width, box_height),
-                          item["term"], item.get("text"), title_field="term")
+                self.tile(slide, sid, f"items.{index}", f"_tile.{index}",
+                          (left + (tile_width + GAP) * index, top, tile_width, min(height, Inches(3.2))),
+                          item["term"], item.get("text"), number=index + 1, title_field="term")
             return
         if self.grid:
             row = min(Inches(0.9), Emu(int(height / len(items))))
@@ -438,16 +429,13 @@ class Painter:
         cards = spec["cards"]
         card_width = Emu(int((width - GAP * (len(cards) - 1)) / len(cards)))
         if self.grid:
-            card_width = Emu(int(width / len(cards)))
-            y, box_height = self.grid_box(top, height)
             for index, card in enumerate(cards):
-                self.tile(slide, sid, f"cards.{index}", f"_card.{index}", (left + card_width * index, y, card_width, box_height),
+                self.tile(slide, sid, f"cards.{index}", f"_card.{index}",
+                          (left + (card_width + GAP) * index, top, card_width, min(height, Inches(4.0))),
                           card["title"], card.get("text"), card.get("items"), number=index + 1)
             return
+        card_height = min(height, Inches(3.6))
         pad = Inches(0.2)
-        content = max((Inches(0.9) if card.get("text") else 0) + len(card.get("items", [])) * (ROW + Inches(0.15))
-                      for card in cards)
-        card_height = min(height, Inches(3.6), max(Inches(1.6), 2 * pad + Inches(0.6) + content))
         for index, card in enumerate(cards):
             x = left + (card_width + GAP) * index
             self.panel(slide, f"{sid}:_card.{index}", (x, top, card_width, card_height))
@@ -470,9 +458,9 @@ class Painter:
             head, pad = Inches(0.6), Inches(0.2)
             for index, column in enumerate(spec["columns"]):
                 x = left + (column_width + GAP) * index
-                y, box_height = self.grid_box(top, height)
+                y, box_height = top, min(height, Inches(4.0))
                 self.outline(slide, f"{sid}:_column.{index}", (x, y, column_width, box_height))
-                self.rect(slide, f"{sid}:_band.{index}", (x, y, column_width, head), "accent")
+                self.rect(slide, f"{sid}:_band.{index}", (x, y, column_width, head), "text")
                 self.text(slide, f"{sid}:columns.{index}.title", (x + pad, y, column_width - 2 * pad, head),
                           column["title"], MSO_ANCHOR.MIDDLE, size="body", color="background", bold=True)
                 self.items_column(slide, sid, f"columns.{index}.items.", column["items"],
@@ -493,11 +481,15 @@ class Painter:
         arrow = Inches(0.35)
         step_width = Emu(int((width - arrow * (len(steps) - 1)) / len(steps)))
         if self.grid:
-            step_width = Emu(int(width / len(steps)))
-            y, box_height = self.grid_box(top, height, Inches(2.8))
+            box_height = min(height, Inches(2.6))
             for index, step in enumerate(steps):
-                self.tile(slide, sid, f"steps.{index}", f"_steps.{index}", (left + step_width * index, y, step_width, box_height),
-                          step["title"], step.get("text"), number=index + 1, corner=True)
+                x = left + (step_width + arrow) * index
+                self.tile(slide, sid, f"steps.{index}", f"_steps.{index}", (x, top, step_width, box_height),
+                          step["title"], step.get("text"), number=index + 1, head=True)
+                if index < len(steps) - 1:
+                    self.rect(slide, f"{sid}:_arrow.{index}",
+                              (x + step_width + Inches(0.09), top + Inches(1.0), arrow - Inches(0.18), Inches(0.2)),
+                              "text", MSO_SHAPE.RIGHT_ARROW)
             return
         circle = Inches(0.55)
         for index, step in enumerate(steps):
@@ -558,7 +550,9 @@ class Painter:
                 cell = table.cell(row_index, column)
                 header = row_index == 0
                 if header or row_index % 2 == 0:
-                    self.tint(cell.fill, ("accent" if self.grid else "soft") if header else "surface")
+                    self.tint(cell.fill, ("text" if self.grid else "soft") if header else "surface")
+                elif self.grid:
+                    self.tint(cell.fill, "white")
                 else:
                     cell.fill.background()
                 cell.vertical_anchor = MSO_ANCHOR.MIDDLE

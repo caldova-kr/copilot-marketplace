@@ -59,7 +59,7 @@ PowerPoint 스톡 이미지(삽입 → 그림 → 스톡 이미지)는 PowerPoin
 | [dark-theme-pptx](https://github.com/olohmann/dark-theme-pptx) `assets/template.pptx` | Build·Ignite 2025 다크 세션 템플릿(BRK250) | Microsoft 소유, 단독 재배포 금지. 10×5.63인치라 글자 넘침이 잦음 |
 | [PREL37 design system](https://github.com/microsoft/ignite26-PREL37/blob/main/instructor/PREL37-design-system.md) | 다크 세션 덱의 색·글자 토큰 | 템플릿 파일 없음 |
 
-같은 느낌의 밝은 디자인이 필요하면 템플릿 없이 `preset: session`을 쓴다. 템플릿 글꼴에 한글이 없으면(Segoe UI 등) `theme.font: Malgun Gothic`을 지정한다.
+템플릿 글꼴에 한글이 없으면(Segoe UI 등) `theme.font: Malgun Gothic`을 지정한다.
 
 ## EngHub
 
