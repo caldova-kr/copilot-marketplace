@@ -40,6 +40,10 @@ def diff(pptx_path: Path, deck: dict) -> list:
         if any(shape.name.startswith("_references:") for shape in slide.shapes):
             continue
         sid = _slide_id(slide, specs)
+        if sid in positions:
+            text = "\n".join(shape.text_frame.text for shape in slide.shapes if shape.has_text_frame).strip()
+            changes.append(Change(f"slide{number}", "", "", f"[{sid} 복제] {text}", "added"))
+            continue
         if sid is None:
             text = "\n".join(shape.text_frame.text for shape in slide.shapes if shape.has_text_frame).strip()
             changes.append(Change(f"slide{number}", "", "", text, "added"))
@@ -58,7 +62,9 @@ def diff(pptx_path: Path, deck: dict) -> list:
             elif before != after:
                 changes.append(Change(sid, field, before, after, "changed"))
         for shape in slide.shapes:
-            if not split_name(shape.name) and shape.has_text_frame and shape.text_frame.text.strip():
+            parts = split_name(shape.name)
+            foreign = parts and parts[0] != sid and not parts[1].startswith("_")
+            if (not parts or foreign) and shape.has_text_frame and shape.text_frame.text.strip():
                 changes.append(Change(sid, shape.name, "", _norm(shape.text_frame.text), "added"))
 
     for spec in deck["slides"]:

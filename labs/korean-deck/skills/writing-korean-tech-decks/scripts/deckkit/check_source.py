@@ -9,6 +9,8 @@ TAIL = re.compile(r"[:：]\s|\s[—–-]\s|→|->")
 LABEL = re.compile(r"^\s*\[[^\]\n]{1,20}\]", re.MULTILINE)
 MARKDOWN = re.compile(r"\*\*|__\S")
 SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
+WORD_SPLIT = re.compile(r"[·/\-]")
+NOUNS_ENDING_LIKE_VERBS = ("어젠다", "아젠다", "레이다", "판다", "람다")
 PAREN = re.compile(r"\([^)]*\)|（[^）]*）")
 TITLE_LIMIT = 20
 INTERNAL_HOSTS = re.compile(r"^https?://([a-z0-9-]+\.)*eng\.ms(/|$)", re.IGNORECASE)
@@ -29,8 +31,8 @@ def is_sentence(text: str) -> bool:
     core = raw.rstrip(" .!?。…\"'”’)]")
     if not core:
         return False
-    word = core.split()[-1]
-    if len(word) < 2:
+    word = WORD_SPLIT.split(core.split()[-1])[-1]
+    if len(word) < 2 or word.endswith(NOUNS_ENDING_LIKE_VERBS):
         return False
     end, prev = word[-1], word[-2]
     if end == "다":
@@ -41,11 +43,7 @@ def is_sentence(text: str) -> bool:
         return prev in "니나" or _final_consonant(prev) == 8
     if end == "가":
         return len(word) > 2 and prev in "인는은던"
-    if end == "죠":
-        return True
-    if end == "자":
-        return prev in "하보가"
-    return False
+    return end == "죠"
 
 
 def _scope(field: str) -> str:

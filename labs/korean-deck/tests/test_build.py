@@ -162,6 +162,45 @@ class BuildTest(DeckCase):
                     self.assertTrue(placeholder.text_frame.text.strip())
             self.assertEqual({run.font.name for run in runs(slide)}, {"Calibri"})
 
+    def test_dark_section_title_on_template_uses_background_color(self):
+        from deckkit import theme
+        Presentation().save(str(self.dir / "template.pptx"))
+        deck, prs, _ = self.build(all_kinds_deck(self.dir, template="template.pptx", preset="architecture"))
+        title = next(shape for shape in prs.slides[1].shapes if shape.name == "sec:title")
+        self.assertEqual(str(title.text_frame.paragraphs[0].runs[0].font.color.rgb), theme.resolve(deck)["background"])
+
+    def test_template_layouts_chosen_by_structure_not_name(self):
+        from pptx.enum.shapes import PP_PLACEHOLDER
+        template = Presentation()
+        for layout, name in zip(template.slide_layouts, ["제목 슬라이드", "제목 및 내용", "구역 머리글", "콘텐츠 2개",
+                                                         "비교", "제목만", "빈 화면"]):
+            layout.name = name
+        template.save(str(self.dir / "korean.pptx"))
+        _, prs, _ = self.build(all_kinds_deck(self.dir, template="korean.pptx"))
+        self.assertEqual(prs.slides[0].slide_layout.name, "제목 슬라이드")
+        content = prs.slides[2]
+        self.assertEqual(content.slide_layout.name, "제목만")
+        title = next(ph for ph in content.placeholders if ph.placeholder_format.type == PP_PLACEHOLDER.TITLE)
+        self.assertLess(title.top, Inches(1.5))
+
+    def test_template_sections_do_not_point_at_removed_slides(self):
+        template = Presentation()
+        for _ in range(3):
+            template.slides.add_slide(template.slide_layouts[5])
+        section = (
+            '<p:extLst xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
+            '<p:ext uri="{521415D9-36F7-43E2-AB2F-B90AF26B5E84}">'
+            '<p14:sectionLst xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main">'
+            '<p14:section name="Sample" id="{11111111-2222-3333-4444-555555555555}"><p14:sldIdLst>'
+            '<p14:sldId id="256"/><p14:sldId id="257"/><p14:sldId id="258"/></p14:sldIdLst></p14:section>'
+            '</p14:sectionLst></p:ext></p:extLst>')
+        from lxml import etree
+        template.part._element.append(etree.fromstring(section))
+        template.save(str(self.dir / "sections.pptx"))
+        _, _, out = self.build(all_kinds_deck(self.dir, template="sections.pptx"))
+        with zipfile.ZipFile(out) as package:
+            self.assertNotIn("sectionLst", package.read("ppt/presentation.xml").decode("utf-8"))
+
     def test_template_drops_unused_placeholders(self):
         Presentation().save(str(self.dir / "template.pptx"))
         deck = all_kinds_deck(self.dir, template="template.pptx")

@@ -51,6 +51,24 @@ class PullTest(DeckCase):
 
         self.assertEqual(self.changes(change), {("moved", "pts", "order", "3", "2"), ("moved", "sec", "order", "2", "3")})
 
+    def test_reports_duplicated_slides_and_pasted_shapes(self):
+        import copy
+
+        def change(prs):
+            source = prs.slides[2]
+            duplicate = prs.slides.add_slide(source.slide_layout)
+            for shape in source.shapes:
+                duplicate.shapes._spTree.append(copy.deepcopy(shape._element))
+            next(item for item in duplicate.shapes if item.name == "pts:title").text_frame.paragraphs[0].runs[0].text = "복제 슬라이드"
+            pasted = copy.deepcopy(next(item for item in prs.slides[3].shapes if item.name == "crd:cards.0.title")._element)
+            prs.slides[2].shapes._spTree.append(pasted)
+            next(item for item in prs.slides[2].shapes if item.name == "crd:cards.0.title").text_frame.paragraphs[0].runs[0].text = "붙여넣은 문구"
+
+        found = self.changes(change)
+        self.assertNotIn(("changed", "pts", "title", "주요 기능", "복제 슬라이드"), found)
+        self.assertTrue(any(kind == "added" and "복제 슬라이드" in after for kind, _, _, _, after in found))
+        self.assertIn(("added", "pts", "crd:cards.0.title", "", "붙여넣은 문구"), found)
+
     def test_reports_unnamed_text_and_deleted_slides(self):
         def change(prs):
             box = prs.slides[2].shapes.add_textbox(Inches(1), Inches(5), Inches(4), Inches(0.5))

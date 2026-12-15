@@ -76,6 +76,8 @@ def cmd_render(args) -> int:
         print("LibreOffice가 없어 렌더링하지 못했습니다. PowerPoint에서 직접 확인하세요.", file=sys.stderr)
         return 2
     out_dir = pptx.parent / "render"
+    for old in out_dir.glob("slide-*.png"):
+        old.unlink()
     pdf = render.to_pdf(pptx, out_dir, soffice)
     if shutil.which("pdftoppm"):
         subprocess.run(["pdftoppm", "-png", "-r", "80", str(pdf), str(out_dir / "slide")], check=True)

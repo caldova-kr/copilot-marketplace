@@ -17,19 +17,36 @@ GAP = Inches(0.3)
 ROW = Inches(0.45)
 
 
+SECTIONS = "{http://schemas.microsoft.com/office/powerpoint/2010/main}sectionLst"
+FOOTERS = (PP_PLACEHOLDER.DATE, PP_PLACEHOLDER.FOOTER, PP_PLACEHOLDER.SLIDE_NUMBER)
+
+
 def _clear_slides(prs):
     slide_ids = prs.slides._sldIdLst
     for slide_id in list(slide_ids):
         prs.part.drop_rel(slide_id.rId)
         slide_ids.remove(slide_id)
+    # Template sections and custom shows refer to the removed slide ids; PowerPoint asks to repair them.
+    root = prs.part._element
+    for node in list(root.iter(SECTIONS)) + list(root.iter(qn("p:custShowLst"))):
+        parent = node.getparent()
+        parent.remove(node)
+        if parent.tag == qn("p:ext") and len(parent) == 0:
+            parent.getparent().remove(parent)
 
 
-def _layout(prs, names, fallback):
-    for name in names:
-        for layout in prs.slide_layouts:
-            if layout.name == name:
-                return layout
-    return fallback
+def _layout(prs, kind):
+    """Pick layouts by placeholder structure so localized layout names (e.g. 제목만) still work."""
+    def types(layout):
+        return [ph.placeholder_format.type for ph in layout.placeholders if ph.placeholder_format.type not in FOOTERS]
+
+    layouts = list(prs.slide_layouts)
+    if kind == "blank":
+        return next((layout for layout in layouts if not types(layout)), layouts[-1])
+    if kind == "cover":
+        return next((layout for layout in layouts if PP_PLACEHOLDER.CENTER_TITLE in types(layout)), layouts[0])
+    titled = [layout for layout in layouts if PP_PLACEHOLDER.TITLE in types(layout)]
+    return min(titled, key=lambda layout: len(types(layout))) if titled else _layout(prs, "blank")
 
 
 class Painter:
@@ -37,12 +54,9 @@ class Painter:
         self.prs, self.theme, self.base, self.deck, self.templated = prs, theme, base, deck, templated
         self.width, self.height = prs.slide_width, prs.slide_height
         self.margin = Inches(0.6)
-        layouts = list(prs.slide_layouts)
-        self.blank = _layout(prs, ["Blank"], layouts[-1])
-        self.cover_layout = _layout(prs, ["Title Slide"], layouts[0]) if templated else self.blank
-        titled = [layout for layout in layouts if any(
-            ph.placeholder_format.type in TITLE_TYPES for ph in layout.placeholders)]
-        self.title_layout = _layout(prs, ["Title Only"], titled[0] if titled else self.blank) if templated else self.blank
+        self.blank = _layout(prs, "blank")
+        self.cover_layout = _layout(prs, "cover") if templated else self.blank
+        self.title_layout = _layout(prs, "title") if templated else self.blank
 
     # -- text primitives -------------------------------------------------
     def color(self, name):
@@ -123,14 +137,14 @@ class Painter:
             if not placeholder.has_text_frame or not placeholder.text_frame.text.strip():
                 placeholder._element.getparent().remove(placeholder._element)
 
-    def header(self, slide, spec):
+    def header(self, slide, spec, ink="text"):
         """Eyebrow + title on a fixed grid; returns the content box."""
         sid, left = spec["id"], self.margin
         width = self.width - 2 * self.margin
         title = next((ph for ph in slide.placeholders if ph.placeholder_format.type in TITLE_TYPES), None)
         if title is not None:
             title.name = f"{sid}:title"
-            self.fill_frame(title.text_frame, spec["title"], "title", "text", True)
+            self.fill_frame(title.text_frame, spec["title"], "title", ink, True)
             title_top, title_bottom = title.top, title.top + title.height
         else:
             title_top, title_bottom = Inches(0.8), Inches(1.6)
@@ -227,7 +241,7 @@ class Painter:
         sid = spec["id"]
         title = next((ph for ph in slide.placeholders if ph.placeholder_format.type in TITLE_TYPES), None)
         if title is not None:
-            self.header(slide, spec)
+            self.header(slide, spec, "background" if self.dark else "text")
             return
         self.rect(slide, f"{sid}:_accent", (self.margin, Inches(3.1), Inches(0.12), Inches(1.0)), "accent")
         self.text(slide, f"{sid}:title", (self.margin + Inches(0.35), Inches(3.1), self.width - 3 * self.margin, Inches(1.0)),

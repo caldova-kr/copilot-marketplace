@@ -24,7 +24,8 @@ class SourceCheckTest(DeckCase):
 
     def test_allows_noun_titles(self):
         for title in ("Container Apps 개요", "모니터링 대상", "API 키", "인증과 인가", "AWS 람다 비교", "기술 요약",
-                      "필요 권한", "자동 확장됨"):
+                      "필요 권한", "자동 확장됨", "인증·인가", "인증/인가", "교육 참가자", "평가자", "후보자", "어젠다",
+                      "아젠다", "레이다"):
             with self.subTest(title=title):
                 found = self.findings(base_deck(points("s01", title)))
                 self.assertEqual([f for f in found if f.level == "error"], [])
