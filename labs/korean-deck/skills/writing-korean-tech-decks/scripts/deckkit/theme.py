@@ -26,8 +26,8 @@ def template_font(prs):
     node = etree.fromstring(theme.blob).find(f".//{A}minorFont")
     if node is None:
         return None
-    for child in ("ea", "latin"):
-        element = node.find(f"{A}{child}")
+    # Korean text uses the theme's Hangul script font when there is one, then East Asian, then Latin.
+    for element in (node.find(f"{A}font[@script='Hang']"), node.find(f"{A}ea"), node.find(f"{A}latin")):
         if element is not None and element.get("typeface"):
             return element.get("typeface")
     return None
@@ -51,7 +51,7 @@ def _color_hex(value):
     raise DeckError(f"템플릿 테마 색 형식({tag})을 읽을 수 없습니다. theme.colors와 theme.background로 지정하세요.")
 
 
-def template_colors(prs):
+def template_colors(prs, wanted=("text", "muted", "accent", "background")):
     """Text, muted, accent and background from the template theme, following the master color map."""
     master = prs.slide_masters[0]
     scheme = etree.fromstring(master.part.part_related_by(RT.THEME).blob).find(f".//{A}clrScheme")
@@ -67,7 +67,8 @@ def template_colors(prs):
         found = _color_hex(value)
         return found.upper() if found and HEX.match(found) else None
 
-    colors = {"text": slot("tx1"), "muted": slot("tx2"), "accent": slot("accent1"), "background": slot("bg1")}
+    slots = {"text": "tx1", "muted": "tx2", "accent": "accent1", "background": "bg1"}
+    colors = {key: slot(slots[key]) for key in wanted}
     return {key: value for key, value in colors.items() if value}
 
 
@@ -93,7 +94,9 @@ def resolve(deck: dict, template=None) -> dict:
         section = {} if theme.get(key) is None else theme[key]
         if not isinstance(section, dict) or set(section) - set(base[key]):
             raise DeckError(f"theme.{key}: {limit}만 지정할 수 있습니다 ({', '.join(base[key])}).")
-        inherited = {k: v for k, v in (template_colors(template) if template is not None else {}).items() if k in base[key]}
+        # Template slots are read only for colors the deck leaves unset, so explicit colors bypass unreadable slots.
+        needed = [k for k in base[key] if k not in section] if key == "colors" and template is not None else []
+        inherited = template_colors(template, needed) if needed else {}
         merged = {**base[key], **(inherited if key == "colors" else {}), **section}
         for item, value in merged.items():
             if key == "sizes" and (not isinstance(value, (int, float)) or not 6 <= value <= 96):
@@ -101,7 +104,8 @@ def resolve(deck: dict, template=None) -> dict:
             if key == "colors" and not HEX.match(str(value)):
                 raise DeckError(f"theme.colors.{item}: 6자리 16진수 색상이 필요합니다.")
         result[key] = {item: str(value).upper() for item, value in merged.items()} if key == "colors" else merged
-    template_background = template_colors(template).get("background") if template is not None else None
+    template_background = (template_colors(template, ["background"]).get("background")
+                           if template is not None and "background" not in theme else None)
     background = str(theme.get("background", template_background or base["background"])).upper()
     if not HEX.match(background):
         raise DeckError("theme.background: 6자리 16진수 색상이 필요합니다.")

@@ -74,7 +74,10 @@ def diff(pptx_path: Path, deck: dict) -> list:
         # Covers and dividers never show the section label, so only content slides are compared.
         if specs[sid].get("section") and specs[sid]["kind"] not in ("cover", "section"):
             expected["section"] = _norm(specs[sid]["section"])
-        actual = {field: _norm_field(field, text) for owner, field, text in read_fields(slide) if owner == sid}
+        actual = {}
+        for owner, field, text in read_fields(slide):
+            if owner == sid:
+                actual.setdefault(field, _norm_field(field, text))  # the first shape owns the field
         if "section" in expected and label is not None and label.has_text_frame:
             actual["section"] = _norm(label.text_frame.text)
         actual["notes"] = _norm(slide.notes_slide.notes_text_frame.text) if slide.has_notes_slide else ""
@@ -86,10 +89,14 @@ def diff(pptx_path: Path, deck: dict) -> list:
                 changes.append(Change(sid, field, before, "", "removed"))
             elif before != after:
                 changes.append(Change(sid, field, before, after, "changed"))
+        seen = set()
         for shape in all_shapes(slide.shapes):
             parts = split_name(shape.name)
             foreign = parts and parts[0] != sid and not parts[1].startswith("_")
-            if not parts or foreign:
+            # A copy of a managed shape adds text; the first one keeps the field.
+            duplicate = parts and parts[0] == sid and not parts[1].startswith("_") and shape.name in seen
+            seen.add(shape.name)
+            if not parts or foreign or duplicate:
                 text = _shape_text(shape)
                 if text:
                     changes.append(Change(sid, shape.name, "", text, "added"))

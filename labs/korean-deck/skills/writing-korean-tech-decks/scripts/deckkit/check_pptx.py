@@ -120,12 +120,32 @@ def _scheme(prs) -> dict:
     return colors
 
 
+FILLS = tuple(f"{A}{tag}" for tag in ("noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"))
+
+
+def _style_overridden(element, ref):
+    """Whether a p:style reference is replaced by spPr (or unused), so its color never shows."""
+    if ref.get("idx") == "0":
+        return True
+    props = element.find(qn("p:spPr"))
+    name = ref.tag.split("}")[1]
+    if name == "fillRef":
+        return props is not None and any(props.find(tag) is not None for tag in FILLS)
+    if name == "lnRef":
+        line = props.find(f"{A}ln") if props is not None else None
+        return line is not None and any(line.find(tag) is not None for tag in FILLS)
+    return True  # effect and font references: effects aren't checked, run colors are checked directly
+
+
 def _colors(element, scheme):
-    """(hex, is_text) for every explicit color, skipping p:style references that spPr overrides."""
+    """(hex, is_text) for every color that shows, including p:style fill/line colors spPr doesn't override."""
     for node in element.iter(f"{A}srgbClr", f"{A}schemeClr"):
         ancestors = list(node.iterancestors())
-        if any(parent.tag == qn("p:style") for parent in ancestors):
-            continue
+        style = next((parent for parent in ancestors if parent.tag == qn("p:style")), None)
+        if style is not None:
+            ref = next(parent for parent in ancestors if parent.getparent() is style)
+            if _style_overridden(style.getparent(), ref):
+                continue
         value = node.get("val", "")
         value = value.upper() if node.tag == f"{A}srgbClr" else scheme.get(value)
         if value:
@@ -214,11 +234,13 @@ def check(pptx_path: Path, deck=None) -> list:
                         for run in paragraph.runs:
                             if not run.text.strip():
                                 continue
-                            font = run.font
-                            if font.name and font.name not in contract["fonts"]:
-                                add("warn", "font-contract", slide_id, field, f"테마에 없는 글꼴입니다: {font.name}")
-                            if font.size and font.size not in contract["sizes"]:
-                                add("warn", "size-contract", slide_id, field, f"테마에 없는 글자 크기입니다: {font.size.pt:g}pt")
+                            # Runs without their own font or size show the inherited one, so check that.
+                            name = _inherited_font(shape, paragraph, run)
+                            size = run.font.size or _inherited_size(shape, paragraph)
+                            if name and not name.startswith("+") and name not in contract["fonts"]:
+                                add("warn", "font-contract", slide_id, field, f"테마에 없는 글꼴입니다: {name}")
+                            if size and size not in contract["sizes"]:
+                                add("warn", "size-contract", slide_id, field, f"테마에 없는 글자 크기입니다: {size.pt:g}pt")
                 if frame.auto_size == MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE:
                     add("warn", "autofit", slide_id, field, "자동 글자 축소가 켜져 있어 크기 규칙이 흐트러집니다.", "상자를 키우거나 문구 줄이기")
             if has_text and shape.has_text_frame:
@@ -231,7 +253,8 @@ def check(pptx_path: Path, deck=None) -> list:
                     # The box grows to fit; map the grown local box to slide space for bounds and overlap.
                     box = bounds(needed)
                     overflow = box[1] + box[3] > prs.slide_height + TOLERANCE
-                if overflow:
+                # Shrink-to-fit text is scaled down by PowerPoint; the autofit warning already covers it.
+                if overflow and frame.auto_size != MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE:
                     add("error", "text-overflow", slide_id, field, "텍스트가 상자 높이를 넘칠 가능성이 높습니다.", "문구 줄이기 또는 슬라이드 나누기")
                 placed.append((slide_id, field, box, shape.name))
             if has_text and getattr(shape, "has_table", False) and shape.has_table:
@@ -266,6 +289,26 @@ def _style_size(container, level):
     level_props = container.find(qn(f"a:lvl{level + 1}pPr"))
     props = level_props.find(qn("a:defRPr")) if level_props is not None else None
     return int(props.get("sz")) if props is not None and props.get("sz") else None
+
+
+def _inherited_font(shape, paragraph, run):
+    """Latin typeface a run shows: its own, then the paragraph default, then the text body list style."""
+    props = run._r.find(qn("a:rPr"))
+    latin = props.find(qn("a:latin")) if props is not None else None
+    if latin is not None and latin.get("typeface"):
+        return latin.get("typeface")
+    paragraph_props = paragraph._p.find(qn("a:pPr"))
+    sources = [paragraph_props.find(qn("a:defRPr")) if paragraph_props is not None else None]
+    body = shape._element.find(qn("p:txBody")) if hasattr(shape, "_element") else None
+    styles = body.find(qn("a:lstStyle")) if body is not None else None
+    if styles is not None:
+        level = styles.find(qn(f"a:lvl{paragraph.level + 1}pPr"))
+        sources.append(level.find(qn("a:defRPr")) if level is not None else None)
+    for source in sources:
+        latin = source.find(qn("a:latin")) if source is not None else None
+        if latin is not None and latin.get("typeface"):
+            return latin.get("typeface")
+    return None
 
 
 def _inherited_size(shape, paragraph):

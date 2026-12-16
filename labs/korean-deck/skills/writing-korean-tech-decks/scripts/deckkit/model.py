@@ -31,6 +31,7 @@ def _absolute_url(url: str) -> bool:
         return False
     try:
         parts = urlsplit(url)
+        parts.port  # raises ValueError for a malformed port
         return parts.scheme in ("http", "https") and bool(parts.hostname)
     except ValueError:
         return False
@@ -42,6 +43,8 @@ def read_yaml(path: Path):
         text = path.read_text(encoding="utf-8-sig")
     except OSError as error:
         raise DeckError(f"{path}: 파일을 읽을 수 없습니다 ({error.strerror})") from error
+    except UnicodeError as error:
+        raise DeckError(f"{path}: UTF-8 텍스트가 아닙니다. UTF-8로 다시 저장하세요.") from error
     try:
         return yaml.safe_load(text)
     except yaml.YAMLError as error:

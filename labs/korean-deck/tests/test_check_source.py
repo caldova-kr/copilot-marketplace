@@ -69,6 +69,7 @@ class SourceCheckTest(DeckCase):
             base_deck(sources={"x": {"title": "문서"}}),
             base_deck(sources={"x": {"title": "운영 문서", "url": "eng.ms/docs/example"}}),
             base_deck(sources={"x": {"title": "운영 문서", "url": "https://example.com 잘못된값"}}),
+            base_deck(sources={"x": {"title": "운영 문서", "url": "https://example.com:not-a-port/docs"}}),
             base_deck(points("s01", "개요", items=[])),
         ]):
             with self.subTest(index), self.assertRaises(model.DeckError):
@@ -98,6 +99,9 @@ class SourceCheckTest(DeckCase):
                   "table": {"header": ["티어", "범위"], "rows": [["Memory", "12GB", "1,920GB"]]}}
         with self.assertRaisesRegex(model.DeckError, "따옴표"):
             model.load_deck(self.write(base_deck(uneven)))
+        (self.dir / "latin1.yaml").write_bytes("id: demo\ntitle: caf\xe9\n".encode("latin-1"))
+        with self.assertRaisesRegex(model.DeckError, "UTF-8"):
+            model.load_deck(self.dir / "latin1.yaml")
         crlf = self.write(base_deck(points("s01", "주요 기능")), newline="\r\n")
         self.assertEqual(model.load_deck(crlf)["slides"][0]["title"], "주요 기능")
 

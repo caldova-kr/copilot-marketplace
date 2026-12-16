@@ -87,9 +87,27 @@ class PullTest(DeckCase):
                 target.shapes._spTree.append(copy.deepcopy(item._element))
         edited = self.dir / "복사.pptx"
         prs.save(str(edited))
-        kinds = {(c.kind, c.slide_id) for c in pull.diff(edited, deck)}
-        self.assertNotIn(("removed", "pts"), kinds)
-        self.assertTrue(all(sid == "pts" for kind, sid in kinds if kind == "added"))
+        changes = pull.diff(edited, deck)
+        copied = sorted(item.name for item in source.shapes if item.name.startswith("crd:") and not item.name.startswith("crd:_")
+                        and item.has_text_frame
+                        and item.text_frame.text.strip())
+        self.assertCountEqual([(c.kind, c.slide_id, c.field) for c in changes], [("added", "pts", name) for name in copied])
+
+    def test_duplicated_managed_shape_is_reported(self):
+        path = self.write(all_kinds_deck(self.dir))
+        deck = model.load_deck(path)
+        out = self.dir / "out.pptx"
+        build.build(deck, path, out)
+        prs = Presentation(str(out))
+        slide = prs.slides[2]
+        title = shape(slide, "pts:title")
+        duplicate = copy.deepcopy(title._element)
+        slide.shapes._spTree.append(duplicate)
+        slide.shapes[-1].text_frame.paragraphs[0].runs[0].text = "추가 제목"
+        edited = self.dir / "중복.pptx"
+        prs.save(str(edited))
+        self.assertEqual([(c.kind, c.slide_id, c.field, c.after) for c in pull.diff(edited, deck)],
+                         [("added", "pts", "pts:title", "추가 제목")])
 
     def test_code_indentation_edits_are_kept(self):
         path = self.write(all_kinds_deck(self.dir))

@@ -2,7 +2,9 @@ import unittest
 
 from pptx import Presentation
 from pptx.dml.color import RGBColor
+from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_AUTO_SIZE
+from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
 
 from helpers import DeckCase, all_kinds_deck
@@ -35,6 +37,24 @@ class PptxCheckTest(DeckCase):
             picture = shape(prs.slides[6], "img:image")
             group = prs.slides[6].shapes.add_group_shape([picture])
             group.width = int(group.width * 1.2)
+
+        def style_fill(prs):
+            prs.slides[3].shapes.add_shape(MSO_SHAPE.OVAL, Inches(12.9), Inches(0.05), Inches(0.2), Inches(0.2))
+
+        def inherited_run_style(prs):
+            run = shape(prs.slides[2], "pts:items.0.text").text_frame.paragraphs[0].runs[0]
+            run.font.size = None
+            for child in run._r.rPr.findall(qn("a:latin")):
+                run._r.rPr.remove(child)
+            props = run._r.getparent().get_or_add_pPr()
+            default = props.makeelement(qn("a:defRPr"), {"sz": "3100"})
+            default.append(default.makeelement(qn("a:latin"), {"typeface": "Comic Sans MS"}))
+            props.append(default)
+
+        def shrink_to_fit(prs):
+            title = shape(prs.slides[2], "pts:title")
+            title.height = int(title.height / 4)
+            title.text_frame.auto_size = MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE
 
         def overlap(prs):
             shape(prs.slides[2], "pts:items.1").top = shape(prs.slides[2], "pts:items.0.term").top
@@ -101,7 +121,9 @@ class PptxCheckTest(DeckCase):
                  (stretch_image, "error", "image-distorted"), (stretch_group, "error", "image-distorted"), (overlap, "error", "overlap"),
                  (refont, "warn", "font-contract"), (resize, "warn", "size-contract"),
                  (recolor, "warn", "color-contract"), (grow_into_next, "error", "overlap"),
-                 (grow_in_scaled_group, "error", "overlap")]
+                 (grow_in_scaled_group, "error", "overlap"), (style_fill, "warn", "fill-contract"),
+                 (inherited_run_style, "warn", "size-contract"), (inherited_run_style, "warn", "font-contract"),
+                 (shrink_to_fit, "warn", "autofit")]
         self.assertEqual([f for f in check_pptx.check(out, deck) if f.level == "error"], [])
         for change, level, rule in cases:
             with self.subTest(change.__name__):

@@ -349,6 +349,7 @@ class Painter:
         self.dark = False
         entries = [(f"{number}. {self.deck['sources'][key]['title']}", _short_url(self.deck["sources"][key].get("url", "")))
                    for number, key in enumerate(used, start=1)]
+        addresses = [self.deck["sources"][key].get("url", "") for key in used]
         slide, box = self.reference_slide()
         # One slide is preferred: body size in one column, then caption size in two columns; split only if both overflow.
         layouts = [("body", 1), ("caption", 2)]
@@ -375,6 +376,7 @@ class Painter:
                         paragraph.add_line_break()
                         link = paragraph.add_run()
                         link.text = url
+                        link.hyperlink.address = addresses[index]
                         self.style(link, size="caption", color="muted")
                     index += 1
                 if index >= len(entries):

@@ -81,6 +81,7 @@ class MarketplaceTest(unittest.TestCase):
         cases = {
             "xml": ("hello", 'description: "<b>Greets</b>"\n'),
             "xml-underscore": ("hello", 'description: "<_internal>Greets</_internal>"\n'),
+            "xml-combining": ("hello", 'description: "<a\u0301>Greets</a\u0301>"\n'),
             "reserved": ("claude-helper", ""),
             "compatibility": ("hello", f"compatibility: {'x' * 501}\n"),
             "metadata": ("hello", "metadata:\n  version: 1\n"),

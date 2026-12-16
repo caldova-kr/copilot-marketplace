@@ -139,6 +139,9 @@ class BuildTest(DeckCase):
         deck["slides"][2]["sources"] = list(sources)
         deck, prs, out = self.build(deck)
         self.assert_clean(deck, out)
+        links = {run.hyperlink.address for slide in prs.slides for item in slide.shapes
+                 if item.name.startswith("_references:") for p in item.text_frame.paragraphs for run in p.runs}
+        self.assertIn("https://learn.microsoft.com/ko-kr/azure/container-apps/networking-and-security-3", links)
 
     def test_references_fit_one_slide_before_splitting(self):
         sources = {f"s{n}": {"title": f"Azure Container Apps 문서 {n}",
@@ -194,6 +197,18 @@ class BuildTest(DeckCase):
         template.save(str(self.dir / "scrgb.pptx"))
         reloaded = Presentation(str(self.dir / "scrgb.pptx"))
         self.assertEqual(theme.template_colors(reloaded)["accent"], "0080FF")
+        # Korean decks take the theme's Hangul font, not its Latin one.
+        self.assertEqual(theme.template_font(reloaded), "맑은 고딕")
+        xml = xml.replace('<a:accent1><a:scrgbClr r="0" g="21586" b="100000"/></a:accent1>',
+                          '<a:accent1><a:prstClr val="blue"/></a:accent1>')
+        theme_part._blob = xml.encode("utf-8")
+        template.save(str(self.dir / "preset.pptx"))
+        unreadable = {"template": "preset.pptx", "preset": "fluent"}
+        with self.assertRaises(model.DeckError):
+            theme.resolve(unreadable, Presentation(str(self.dir / "preset.pptx")))
+        explicit = {**unreadable, "theme": {"colors": {"text": "111111", "muted": "555555", "accent": "0078D4"},
+                                            "background": "FFFFFF"}}
+        self.assertEqual(theme.resolve(explicit, Presentation(str(self.dir / "preset.pptx")))["colors"]["accent"], "0078D4")
 
     def test_dark_template_text_stays_readable(self):
         template = Presentation()

@@ -1,9 +1,29 @@
 import json
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 import yaml
+
+
+def _xml_name(text):
+    """XML 1.0 Name: a letter, '_' or ':' first, then letters, digits, combining marks, '-', '.', ':' or '·'."""
+    def start(char):
+        return char in "_:" or unicodedata.category(char).startswith("L") or unicodedata.category(char) == "Nl"
+
+    def rest(char):
+        return start(char) or char in "-.\u00b7" or unicodedata.category(char)[0] in "MN" or char in "\u203f\u2040"
+
+    return bool(text) and start(text[0]) and all(rest(char) for char in text[1:])
+
+
+def _has_xml_tag(text):
+    # "1 < 2 > 0" is not a tag: the text after "<" must be an XML name ending at whitespace, "/" or ">".
+    for match in re.finditer(r"<(/?)([^\s<>/]+)(\s[^<>]*)?/?>", text):
+        if _xml_name(match[2]):
+            return True
+    return False
 
 
 def read(path: Path) -> str:
@@ -61,8 +81,7 @@ def validate_skill(folder: Path, require_evals=False):
         raise ValueError(f"{path}: name에 예약어(anthropic, claude)를 쓸 수 없습니다.")
     if len(description) > 1024:
         raise ValueError(f"{path}: description은 1024자 이하여야 합니다.")
-    # XML names start with a letter or underscore (Unicode included); "1 < 2 > 0" is not a tag.
-    if re.search(r"</?[^\W\d][\w:.-]*(?:\s[^<>]*)?/?>", name + description):
+    if _has_xml_tag(name + description):
         raise ValueError(f"{path}: name과 description에 XML 태그를 쓸 수 없습니다.")
     if "compatibility" in fields and (not isinstance(fields["compatibility"], str)
                                       or not 0 < len(fields["compatibility"]) <= 500):
