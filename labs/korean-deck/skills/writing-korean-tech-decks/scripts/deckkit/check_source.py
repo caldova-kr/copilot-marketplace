@@ -19,7 +19,12 @@ SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
 WORD_SPLIT = re.compile(r"[·/\-]")
 NOUNS_ENDING_LIKE_VERBS = ("어젠다", "아젠다", "레이다", "판다", "람다")
 PAREN = re.compile(r"\([^)]*\)|（[^）]*）")
-TITLE_LIMIT = 20
+TITLE_LIMIT = 26  # in Hangul-character widths; about one line at the title size
+
+
+def _title_width(text: str) -> float:
+    """Visual width in Hangul characters: Latin letters, digits and punctuation are about half as wide."""
+    return sum(1 if ord(char) >= 0x2E80 else 0.55 for char in text if not char.isspace())
 def _internal(url: str) -> bool:
     host = (urlsplit(url).hostname or "").lower().rstrip(".")
     return host == "eng.ms" or host.endswith(".eng.ms")
@@ -95,8 +100,8 @@ def check(deck: dict, ruleset: dict, base: Path) -> list:
                     add("title-sentence", sid, field, f"제목이 문장·질문 형태입니다: {text}", "용어·명사구로 줄이기")
                 if TAIL.search(text):
                     add("title-tail", sid, field, f"제목에 설명 꼬리가 붙었습니다: {text}", "핵심 용어만 제목에 남기기")
-            if field == "title" and len(text.replace(" ", "")) > TITLE_LIMIT:
-                add("title-length", sid, field, f"제목이 {TITLE_LIMIT}자를 넘습니다: {text}", "핵심 용어 한두 개로 줄이기")
+            if field == "title" and _title_width(text) > TITLE_LIMIT:
+                add("title-length", sid, field, f"제목이 {TITLE_LIMIT}자를 넘습니다: {text}", "결론 하나만 남기고 근거는 본문으로")
             if korean_slides and scope == "body" and is_sentence(text):
                 add("body-sentence", sid, field, f"본문이 문장으로 끝납니다: {text}", "`용어 · 핵심 구` 형태로 줄이기")
             for rule in ruleset["patterns"]:
