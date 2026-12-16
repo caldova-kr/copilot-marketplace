@@ -206,6 +206,18 @@ class BuildTest(DeckCase):
         title = next(item for item in prs.slides[2].shapes if item.name == "pts:title")
         self.assertEqual(str(title.text_frame.paragraphs[0].runs[0].font.color.rgb), "FFFFFF")
         self.assert_clean(deck, out)
+        # The template's own backgrounds (e.g. a cover photo) stay visible unless the deck sets one.
+        self.assertTrue(all(slide.follow_master_background for slide in prs.slides))
+
+    def test_explicit_background_overrides_template(self):
+        template = Presentation()
+        template.slide_width, template.slide_height = Inches(13.333), Inches(7.5)
+        template.save(str(self.dir / "base.pptx"))
+        deck, prs, out = self.build(all_kinds_deck(self.dir, template="base.pptx", theme={"background": "FFFFFF"}))
+        content = prs.slides[2]
+        self.assertFalse(content.follow_master_background)
+        self.assertEqual(str(content.background.fill.fore_color.rgb), "FFFFFF")
+        self.assertTrue(prs.slides[0].follow_master_background)
 
 
 if __name__ == "__main__":

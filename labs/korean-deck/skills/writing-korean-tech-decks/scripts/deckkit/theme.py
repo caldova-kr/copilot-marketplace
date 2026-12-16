@@ -106,6 +106,7 @@ def resolve(deck: dict, template=None) -> dict:
     if not HEX.match(background):
         raise DeckError("theme.background: 6자리 16진수 색상이 필요합니다.")
     result["background"] = background
+    result["background_set"] = "background" in theme
     for key, choices in LAYOUT.items():
         if result["layout"].get(key) not in choices:
             raise DeckError(f"preset {name}: layout.{key}는 {', '.join(choices)} 중 하나여야 합니다.")

@@ -273,10 +273,16 @@ class Painter:
         return min(height, max(needed, Inches(2.2)))
 
     # -- slide scaffolding -----------------------------------------------
-    def new_slide(self, layout, background=None):
+    def new_slide(self, layout, background=None, art=False):
+        """art: cover/divider layouts whose template background (e.g. a stock photo) must stay visible."""
         slide = self.prs.slides.add_slide(layout)
         color = background or self.theme["background"]
-        if color != "FFFFFF" or background:
+        if self.templated:
+            # Templates keep their own backgrounds; only an explicit theme.background repaints content slides.
+            fill = background or (self.theme.get("background_set") and not art)
+        else:
+            fill = background or color != "FFFFFF"
+        if fill:
             slide.background.fill.solid()
             slide.background.fill.fore_color.rgb = RGBColor.from_string(color)
         return slide
@@ -409,7 +415,7 @@ class Painter:
         dark = not self.templated and ((kind == "cover" and self.theme["layout"]["cover"] == "dark") or (
             kind == "section" and self.theme["layout"]["dividers"] == "dark"))
         slide = self.new_slide(self.mapped.get(kind) or (self.cover_layout if kind == "cover" else self.title_layout),
-                               self.theme["colors"]["text"] if dark else None)
+                               self.theme["colors"]["text"] if dark else None, art=kind in ("cover", "section"))
         self.dark = dark
         slide._element.cSld.set("name", spec["id"])
         getattr(self, f"kind_{kind}")(slide, spec)
