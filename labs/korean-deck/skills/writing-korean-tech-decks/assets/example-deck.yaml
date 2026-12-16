@@ -38,7 +38,7 @@ slides:
   - id: concepts
     kind: cards
     section: 개념
-    title: Workflow 하나에 Job · Step 계층
+    title: 구성 요소
     cards:
       - {title: Workflow, text: .github/workflows의 YAML 파일}
       - {title: Job, text: 같은 Runner에서 실행되는 Step 묶음}
@@ -53,7 +53,7 @@ slides:
   - id: triggers
     kind: points
     section: 개념
-    title: on 키의 이벤트로 실행 시점 결정
+    title: 이벤트 트리거
     items:
       - {term: push · pull_request, text: 코드 변경 시 실행}
       - {term: schedule, text: cron 기반 예약 실행}
@@ -67,7 +67,7 @@ slides:
   - id: flow
     kind: steps
     section: 실행 흐름
-    title: PR마다 빌드 · 테스트 후 상태 검사
+    title: CI 흐름
     steps:
       - {title: 이벤트, text: Pull Request 생성}
       - {title: 빌드, text: 의존성 설치 · 컴파일}
@@ -81,7 +81,7 @@ slides:
   - id: sample
     kind: code
     section: 실행 흐름
-    title: 최소 CI Workflow는 YAML 10줄
+    title: Workflow 예시
     lang: yaml
     code: |
       name: CI
@@ -104,7 +104,7 @@ slides:
   - id: runners
     kind: compare
     section: 실행 환경
-    title: 사내망 접근은 자체 호스팅 Runner
+    title: Runner 비교
     columns:
       - {title: GitHub 호스팅 Runner, items: [관리 불필요, 공개 저장소 무료 · 비공개는 포함량 초과 시 과금, 표준 OS 이미지]}
       - {title: 자체 호스팅 Runner, items: [사내망 리소스 접근, 서버 직접 관리, label로 선택]}
@@ -116,7 +116,7 @@ slides:
   - id: security
     kind: table
     section: 실행 환경
-    title: 토큰 권한 최소화와 Action SHA 고정
+    title: 보안 설정
     table:
       header: [항목, 설정]
       rows:

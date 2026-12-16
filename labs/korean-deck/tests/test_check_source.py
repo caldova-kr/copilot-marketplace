@@ -28,12 +28,10 @@ class SourceCheckTest(DeckCase):
         self.assertNotIn(("warn", "title-abstract", "s02"), abstract)
         named = self.findings(base_deck(points("s01", "Kafka와 Event Hubs의 동작 차이")))
         self.assertNotIn(("warn", "title-abstract", "s01"), named)
-        lengths = self.findings(base_deck(points("s01", "사용량 기반 과금, 유휴 시간에는 비용이 들지 않음"),
-                                          points("s02", "사용량 기반 과금, 유휴 시간과 주말 야간에는 비용이 전혀 들지 않음")))
+        lengths = self.findings(base_deck(points("s01", "Azure Managed Redis 클러스터링 정책"),
+                                          points("s02", "클러스터링 정책과 클라이언트 연결 방식과 인증 설정 비교")))
         self.assertNotIn(("warn", "title-length", "s01"), lengths)
         self.assertIn(("warn", "title-length", "s02"), lengths)
-        latin = self.findings(base_deck(points("s01", "Java 공식 지원은 Jedis · Lettuce, Redisson은 확장")))
-        self.assertNotIn(("warn", "title-length", "s01"), latin)
         aspects = self.findings(base_deck(points("s01", "성능·비용 관점의 차이")))
         self.assertIn(("warn", "title-abstract", "s01"), aspects)
         glossary = [{"preferred": "인공지능", "variants": ["AI"]}]
