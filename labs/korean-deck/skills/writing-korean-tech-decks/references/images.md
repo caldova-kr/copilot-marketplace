@@ -70,6 +70,21 @@ EngHub MCP 서버가 연결되어 있으면 `search`로 문서를 찾고 `fetch`
 
 포털·도구 화면은 현재 제품의 화면인지 확인한다. 이전 제품 이름이나 이전 UI가 보이는 캡처(예: Azure Managed Redis 소개에 Azure Cache for Redis 화면)는 쓰지 않는다. 한 페이지에 도식이 없으면 같은 서비스의 다른 Learn 문서(빠른 시작, 기능, 구성 문서)에서 찾는다.
 
+## 문서·블로그 인용
+
+정책 변경 배경, 공식 발표, 권장 사항처럼 "누가 그렇게 말했는지"가 중요한 내용은 요약 문장 대신 원문 캡처를 보여 준다.
+
+1. 근거 문장이 있는 문단만 캡처한다. 페이지 전체나 광고·메뉴는 넣지 않는다. 캡처는 원본 그대로 두고 그 위에 그리지 않는다.
+2. 핵심 문장은 원고의 `highlights`로 상자를 친다. 한 장에 3개까지, 문장 단위로 친다.
+3. `caption`에 발행처와 날짜를 쓴다(예: `2024.03 Redis 블로그`). 번역·설명은 노트에 쓴다.
+4. 출처를 `sources`에 기록하고 페이지 라이선스를 `license`에 적는다(예: redis.io는 CC BY-NC-SA 4.0, Microsoft Learn은 CC BY 4.0). 비상업 조건이 있는 페이지는 짧은 인용에 그치고, 외부 배포 덱이면 사용자에게 확인한다.
+
+`scripts/capture_page.py`가 있으면 문장으로 범위를 지정해 캡처하고 `highlights` 좌표를 출력한다. 설치된 Edge·Chrome과 `pip install playwright`가 필요하다. 없으면 브라우저의 스크린샷 기능으로 문단을 캡처하고 좌표는 눈으로 맞춘 뒤 render로 확인한다.
+
+```sh
+python scripts/capture_page.py "<URL>" assets/redis-license.png --start "<첫 문장 일부>" --end "<마지막 문장 일부>" --highlight "<강조할 문장>"
+```
+
 ## 형식
 
 - PNG, JPG, GIF만 넣을 수 있다. SVG는 PNG로 변환해 넣는다.

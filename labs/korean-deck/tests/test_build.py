@@ -178,6 +178,31 @@ class BuildTest(DeckCase):
         with self.assertRaisesRegex(model.DeckError, "Two Column"):
             self.build(all_kinds_deck(self.dir, template="base.pptx", layouts={"compare": "Two Column"}))
 
+    def test_highlights_box_parts_of_the_image(self):
+        deck = all_kinds_deck(self.dir)
+        img = next(slide for slide in deck["slides"] if slide["id"] == "img")
+        pair = next(slide for slide in deck["slides"] if slide["id"] == "pair")
+        img["highlights"] = [{"box": [0.1, 0.2, 0.5, 0.3]}]
+        pair["highlights"] = [{"image": 1, "box": [0, 0, 1, 0.5]}]
+        deck, prs, out = self.build(deck)
+        self.assert_clean(deck, out)
+        for sid, picture_name, (x, y, w, h) in (("img", "img:image", (0.1, 0.2, 0.5, 0.3)),
+                                                ("pair", "pair:image.1", (0, 0, 1, 0.5))):
+            slide = next(s for s in prs.slides if any(item.name == picture_name for item in s.shapes))
+            picture = next(item for item in slide.shapes if item.name == picture_name)
+            box = next(item for item in slide.shapes if item.name == f"{sid}:_highlight.0")
+            self.assertAlmostEqual(box.left, picture.left + picture.width * x, delta=2)
+            self.assertAlmostEqual(box.top, picture.top + picture.height * y, delta=2)
+            self.assertAlmostEqual(box.width, picture.width * w, delta=2)
+            self.assertAlmostEqual(box.height, picture.height * h, delta=2)
+            self.assertFalse(box.has_text_frame and box.text_frame.text)
+        for bad in ([{"box": [0.5, 0, 0.6, 0.1]}], [{"box": [0, 0, 1]}], [{"image": 1, "box": [0, 0, 1, 1]}],
+                    [{"box": [0, 0, 0.1, 0.1]}] * 4):
+            broken = all_kinds_deck(self.dir)
+            next(slide for slide in broken["slides"] if slide["id"] == "img")["highlights"] = bad
+            with self.subTest(bad=bad), self.assertRaises(model.DeckError):
+                model.load_deck(self.write(broken))
+
     def test_short_references_in_one_column_stay_clean(self):
         sources = {f"s{n}": {"title": f"문서 {n}", "url": f"https://learn.microsoft.com/azure/page-{n}"} for n in range(9)}
         deck = all_kinds_deck(self.dir, sources={**all_kinds_deck(self.dir)["sources"], **sources})

@@ -654,6 +654,26 @@ class Painter:
         return top + picture_height
 
     def kind_image(self, slide, spec):
+        self.image_content(slide, spec)
+        self.highlight(slide, spec)
+
+    def highlight(self, slide, spec):
+        """Outline parts of the placed image(s) with the accent color; the image itself stays unedited."""
+        sid = spec["id"]
+        for index, item in enumerate(spec.get("highlights", [])):
+            name = f"{sid}:image.{item['image']}" if isinstance(spec["image"], list) else f"{sid}:image"
+            picture = next(shape for shape in slide.shapes if shape.name == name)
+            x, y, w, h = item["box"]
+            box = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, picture.left + int(picture.width * x),
+                                         picture.top + int(picture.height * y), int(picture.width * w),
+                                         int(picture.height * h))
+            box.name = f"{sid}:_highlight.{index}"
+            box.fill.background()
+            box.line.color.rgb = RGBColor.from_string(self.color("accent"))
+            box.line.width = Pt(2.5)
+            box.shadow.inherit = False
+
+    def image_content(self, slide, spec):
         sid = spec["id"]
         caption_height = Inches(0.4) if spec.get("caption") else 0
         frames = self.placeholder_boxes(slide, (PP_PLACEHOLDER.PICTURE,)) if "image" in self.mapped else []

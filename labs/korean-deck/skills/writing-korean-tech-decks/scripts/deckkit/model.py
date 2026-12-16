@@ -78,6 +78,30 @@ def _mapping(value, where, errors):
     return value
 
 
+
+def _highlights(slide, where, errors):
+    """Boxes to outline on an image: {box: [x, y, w, h]} as fractions of the image, image index for pairs."""
+    highlights = slide.get("highlights", [])
+    if not isinstance(highlights, list) or len(highlights) > 3:
+        errors.append(f"{where}.highlights: 강조 상자는 3개 이하의 목록이어야 합니다.")
+        return []
+    count = len(slide["image"]) if isinstance(slide.get("image"), list) else 1
+    result = []
+    for index, item in enumerate(highlights):
+        spot = f"{where}.highlights[{index}]"
+        item = _mapping(item, spot, errors)
+        box, image = item.get("box"), item.get("image", 0)
+        if not isinstance(image, int) or isinstance(image, bool) or not 0 <= image < count:
+            errors.append(f"{spot}.image: 0부터 {count - 1}까지의 이미지 번호가 필요합니다.")
+            continue
+        if (not isinstance(box, list) or len(box) != 4
+                or not all(isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 1 for v in box)
+                or box[2] <= 0 or box[3] <= 0 or box[0] + box[2] > 1 or box[1] + box[3] > 1):
+            errors.append(f"{spot}.box: 이미지 안의 [x, y, 너비, 높이]를 0~1 비율로 적습니다.")
+            continue
+        result.append({"image": image, "box": [float(v) for v in box]})
+    return result
+
 def _validate_slide(slide, where, errors):
     kind = slide.get("kind")
     if kind not in SLIDE_KINDS:
@@ -140,6 +164,7 @@ def _validate_slide(slide, where, errors):
             slide["image"] = _text(slide.get("image"), f"{where}.image", errors)
         if "items" in slide and not isinstance(slide.get("image"), list):
             slide["items"] = _texts(slide["items"], f"{where}.items", errors, maximum=5)
+        slide["highlights"] = _highlights(slide, where, errors)
     elif kind == "table":
         table = slide.get("table")
         if not isinstance(table, dict):

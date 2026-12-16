@@ -10,6 +10,23 @@ from helpers import SCRIPTS, DeckCase, base_deck, points
 CLI = SCRIPTS / "deck.py"
 
 
+class CaptureTest(unittest.TestCase):
+    def test_highlight_boxes_stay_inside_the_capture(self):
+        sys.path.insert(0, str(SCRIPTS))
+        import capture_page
+        clip = capture_page.clip_between({"x": 100, "y": 500, "w": 800, "h": 60}, {"x": 100, "y": 700, "w": 800, "h": 40})
+        self.assertEqual(clip, {"x": 82, "y": 482, "width": 836, "height": 262})
+        # A sentence at the very edge is grown by the margin but kept within the image.
+        self.assertEqual(capture_page.fraction({"x": 82, "y": 700, "w": 836, "h": 44}, clip), [0, 0.813, 1, 0.187])
+
+    def test_without_playwright_explains_the_install(self):
+        result = subprocess.run([sys.executable, str(SCRIPTS / "capture_page.py"), "https://example.com", "out.png",
+                                 "--start", "a", "--end", "b"], capture_output=True)
+        if result.returncode != 2:
+            self.skipTest("playwright가 설치된 환경")
+        self.assertIn("pip install playwright", result.stderr.decode("utf-8", "replace"))
+
+
 class CliTest(DeckCase):
     def run_cli(self, *args, encoding=None):
         env = dict(os.environ)

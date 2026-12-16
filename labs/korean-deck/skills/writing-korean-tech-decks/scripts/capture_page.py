@@ -1,0 +1,139 @@
+"""Capture the paragraphs of a web page around given sentences and print `highlights` for deck.yaml.
+
+Optional helper. Needs `pip install playwright` and an installed Microsoft Edge or Google Chrome
+(no separate browser download). Works the same on Windows and macOS.
+
+    python capture_page.py URL assets/out.png --start "first sentence" --end "last sentence" \
+        --highlight "sentence to box" [--highlight ...] [--width 1000] [--channel msedge|chrome]
+
+The capture spans from the block containing --start to the block containing --end. Cookie banners,
+headers and fixed bars are hidden. Each --highlight prints a box as fractions of the image.
+"""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+BLOCKS = "p, li, tr, td, th, h1, h2, h3, h4, blockquote, figcaption, table"
+
+FIND_BLOCK = """
+([text, tags]) => {
+  const norm = s => s.replace(/\\s+/g, ' ');
+  const hits = Array.from(document.querySelectorAll(tags))
+    .filter(el => el.offsetParent !== null && el.innerText && norm(el.innerText).includes(text));
+  if (!hits.length) return null;
+  hits.sort((a, b) => a.innerText.length - b.innerText.length);
+  const r = hits[0].getBoundingClientRect();
+  return {x: r.x + window.scrollX, y: r.y + window.scrollY, w: r.width, h: r.height};
+}
+"""
+
+FIND_TEXT = """
+([text, tags]) => {
+  // Box of the exact text (across links and other inline nodes) inside the smallest block holding it.
+  const norm = s => s.replace(/\\s+/g, ' ');
+  const hits = Array.from(document.querySelectorAll(tags))
+    .filter(el => el.offsetParent !== null && el.innerText && norm(el.innerText).includes(text));
+  if (!hits.length) return null;
+  hits.sort((a, b) => a.innerText.length - b.innerText.length);
+  const walker = document.createTreeWalker(hits[0], NodeFilter.SHOW_TEXT);
+  const map = []; let flat = ''; let space = false;
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    for (let i = 0; i < node.data.length; i++) {
+      if (/\\s/.test(node.data[i])) {
+        if (space || !flat.length) continue;
+        space = true; flat += ' ';
+      } else {
+        space = false; flat += node.data[i];
+      }
+      map.push([node, i]);
+    }
+  }
+  const at = flat.indexOf(text);
+  if (at < 0) return null;
+  const range = document.createRange();
+  range.setStart(map[at][0], map[at][1]);
+  range.setEnd(map[at + text.length - 1][0], map[at + text.length - 1][1] + 1);
+  const r = range.getBoundingClientRect();
+  return {x: r.x + window.scrollX, y: r.y + window.scrollY, w: r.width, h: r.height};
+}
+"""
+
+HIDE = """
+() => {
+  const selectors = ['#onetrust-consent-sdk', '[id*="cookie" i]', '[class*="cookie" i]', '[id*="consent" i]',
+                     '[class*="consent" i]', 'header', 'nav', '[role="banner"]', '[class*="banner" i]'];
+  for (const sel of selectors) document.querySelectorAll(sel).forEach(el => el.style.setProperty('display', 'none', 'important'));
+  document.querySelectorAll('*').forEach(el => {
+    const position = getComputedStyle(el).position;
+    if (position === 'fixed' || position === 'sticky') el.style.setProperty('display', 'none', 'important');
+  });
+}
+"""
+
+
+def clip_between(start, end, pad=18, bottom=4):
+    """Page region from the start block to the end block, padded on the left, right and top."""
+    left = max(min(start["x"], end["x"]) - pad, 0)
+    right = max(start["x"] + start["w"], end["x"] + end["w"]) + pad
+    top = max(start["y"] - pad, 0)
+    return {"x": left, "y": top, "width": right - left, "height": end["y"] + end["h"] + bottom - top}
+
+
+def fraction(box, clip, margin=5):
+    """A page box as [x, y, w, h] fractions of the clipped image, grown by a margin and kept inside it."""
+    x = max((box["x"] - margin - clip["x"]) / clip["width"], 0)
+    y = max((box["y"] - margin - clip["y"]) / clip["height"], 0)
+    w = min((box["w"] + 2 * margin) / clip["width"], 1 - x)
+    h = min((box["h"] + 2 * margin) / clip["height"], 1 - y)
+    return [round(x, 3), round(y, 3), round(w, 3), round(h, 3)]
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="웹 문서 일부를 캡처하고 강조 상자 좌표를 출력합니다.")
+    parser.add_argument("url")
+    parser.add_argument("out", type=Path)
+    parser.add_argument("--start", required=True, help="캡처를 시작할 문단에 있는 문장")
+    parser.add_argument("--end", required=True, help="캡처를 끝낼 문단에 있는 문장")
+    parser.add_argument("--highlight", action="append", default=[], help="강조할 문장(여러 번 지정 가능)")
+    parser.add_argument("--width", type=int, default=1000, help="브라우저 폭(px)")
+    parser.add_argument("--channel", default="msedge", help="설치된 브라우저: msedge 또는 chrome")
+    args = parser.parse_args(argv)
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        print("playwright가 필요합니다: pip install playwright", file=sys.stderr)
+        return 2
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel=args.channel)
+        page = browser.new_page(viewport={"width": args.width, "height": 900}, device_scale_factor=2,
+                                color_scheme="light")
+        page.goto(args.url, wait_until="load", timeout=90000)
+        page.wait_for_timeout(2500)
+        page.evaluate(HIDE)
+        start, end = (page.evaluate(FIND_BLOCK, [text, BLOCKS]) for text in (args.start, args.end))
+        if not start or not end:
+            print("시작 또는 끝 문장을 페이지에서 찾지 못했습니다.", file=sys.stderr)
+            browser.close()
+            return 1
+        clip = clip_between(start, end)
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=str(args.out), clip=clip, full_page=True)
+        highlights = []
+        for text in args.highlight:
+            box = page.evaluate(FIND_TEXT, [text, BLOCKS]) or page.evaluate(FIND_BLOCK, [text, BLOCKS])
+            if box:
+                highlights.append({"box": fraction(box, clip)})
+            else:
+                print(f"강조할 문장을 찾지 못했습니다: {text}", file=sys.stderr)
+        browser.close()
+    print(f"image: {args.out.as_posix()}")
+    print("highlights:")
+    for item in highlights:
+        print(f"  - {json.dumps(item)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

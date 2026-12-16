@@ -63,6 +63,8 @@
   kind: image                      # 두 장을 나란히 비교할 때. items는 쓰지 않음
   image: [assets/before.png, assets/after.png]
   caption: 왼쪽 단일 노드 · 오른쪽 클러스터
+  highlights:                      # 선택, 최대 3개. 이미지 위에 강조색 테두리 상자를 그림(이미지는 그대로)
+    - {image: 1, box: [0.02, 0.3, 0.95, 0.2]}   # [x, y, 너비, 높이]를 이미지 대비 0~1 비율로. image는 두 장일 때 0 또는 1
 - id: plans
   kind: table
   table:

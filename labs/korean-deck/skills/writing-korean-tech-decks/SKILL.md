@@ -1,7 +1,7 @@
 ---
 name: writing-korean-tech-decks
 description: Builds, checks, and revises editable Korean PowerPoint decks from a deck.yaml source with one font, three text sizes, and three colors. Use when creating or updating Korean slides for technical training or for introducing Microsoft Azure, GitHub, Kubernetes, or similar technology, when the user mentions PPT, 발표 자료, 교육 자료, 장표, 슬라이드, or 덱, or when Korean slide wording sounds translated, sentence-like, or AI-generated, even if deck.yaml is not mentioned.
-compatibility: Requires Python 3.9+ with python-pptx and PyYAML (scripts/requirements.txt). LibreOffice is optional for slide previews.
+compatibility: Requires Python 3.9+ with python-pptx and PyYAML (scripts/requirements.txt). LibreOffice is optional for slide previews; Playwright with an installed Edge or Chrome is optional for web page captures.
 ---
 
 # 한국어 기술 발표 자료
