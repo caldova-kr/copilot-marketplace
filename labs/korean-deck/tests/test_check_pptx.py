@@ -199,6 +199,28 @@ class PptxCheckTest(DeckCase):
         prs.save(str(path))
         self.assertNotIn("text-overflow", {f.rule for f in check_pptx.check(path, None)})
 
+    def test_wrapped_url_tail_is_not_an_orphan(self):
+        prs = Presentation()
+        slide = prs.slides.add_slide(prs.slide_layouts[6])
+        width, size = Inches(4), Pt(11)
+        available = width - Inches(0.2)
+        # Pick a URL and a sentence whose last wrapped line keeps only one or two characters.
+        url = next(f"learn.microsoft.com/azure/{'a' * n}" for n in range(1, 200)
+                   if len(check_pptx.wrap(f"learn.microsoft.com/azure/{'a' * n}", size, available)) > 1
+                   and len(check_pptx.wrap(f"learn.microsoft.com/azure/{'a' * n}", size, available)[-1]) == 1)
+        prose = next("가" * n for n in range(1, 200)
+                     if len(check_pptx.wrap("가" * n, size, available)) > 1 and len(check_pptx.wrap("가" * n, size, available)[-1]) == 1)
+        for name, text in (("링크", url), ("문장", prose)):
+            box = slide.shapes.add_textbox(Inches(1), Inches(1 + 2.5 * (name == "문장")), width, Inches(2))
+            box.name = name
+            box.text_frame.auto_size, box.text_frame.word_wrap = MSO_AUTO_SIZE.NONE, True
+            run = box.text_frame.paragraphs[0].add_run()
+            run.text, run.font.size = text, size
+        path = self.dir / "링크.pptx"
+        prs.save(str(path))
+        orphans = {f.field for f in check_pptx.check(path, None) if f.rule == "orphan-line"}
+        self.assertEqual(orphans, {"문장"})
+
     def test_leftover_placeholders_in_any_deck(self):
         prs = Presentation()
         slide = prs.slides.add_slide(prs.slide_layouts[1])

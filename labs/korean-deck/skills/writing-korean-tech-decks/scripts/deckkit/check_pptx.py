@@ -382,6 +382,9 @@ def _segments(paragraph, default_size):
             for line, line_sizes, missing in segments]
 
 
+URL_LINE = re.compile(r"^(https?://)?[\w.-]+\.[a-z]{2,}/\S*$")
+
+
 def _overflows(frame, width, height, room, default_size, add, slide_id, field):
     """Estimate wrapped text height and return (overflows, needed height); reports wide lines and orphans too."""
     available = width - frame.margin_left - frame.margin_right
@@ -396,7 +399,8 @@ def _overflows(frame, width, height, room, default_size, add, slide_id, field):
             else:
                 lines = wrap(text, size, available)
                 last = lines[-1].replace(" ", "")
-                if len(lines) > 1 and 0 < len(last) <= 2:
+                # Wrapped URLs aren't prose, so a short last piece of an address isn't an orphan.
+                if len(lines) > 1 and 0 < len(last) <= 2 and not URL_LINE.match(text.strip()):
                     add("warn", "orphan-line", slide_id, field, f"마지막 줄에 '{last}'만 남습니다.", "문구를 줄이거나 상자 폭 조정")
             # LINE_SPACING is PowerPoint's single-spacing line height, so a multiple of 1.0 means 1.2x the font size.
             line_height = spacing if isinstance(spacing, Length) else size * LINE_SPACING * (spacing or 1.0)
