@@ -84,9 +84,13 @@ def _walk(shapes, mapping=_identity):
             scale_x = width / int(extent.get("cx")) if int(extent.get("cx")) else 1.0
             scale_y = height / int(extent.get("cy")) if int(extent.get("cy")) else 1.0
 
+            flip_x, flip_y = xfrm.get("flipH") in ("1", "true"), xfrm.get("flipV") in ("1", "true")
+
             def child(x, y, sx=scale_x, sy=scale_y, ox=int(offset.get("x")), oy=int(offset.get("y")), l=left, t=top,
-                      place=place):
-                return place(l + (x - ox) * sx, t + (y - oy) * sy)
+                      place=place, cx=center_x, cy=center_y, fx=flip_x, fy=flip_y):
+                gx, gy = l + (x - ox) * sx, t + (y - oy) * sy
+                # A flipped group mirrors its children about its center before rotating.
+                return place(2 * cx - gx if fx else gx, 2 * cy - gy if fy else gy)
 
             yield from _walk(shape.shapes, child)
             continue
@@ -219,7 +223,8 @@ def check(pptx_path: Path, deck=None) -> list:
 
             if shape.is_placeholder and shape.has_text_frame and not shape.text_frame.text.strip():
                 add("error", "empty-placeholder", slide_id, field, "비어 있는 자리표시자가 남아 있습니다.", "삭제하거나 내용 채우기")
-            if shape.shape_type == MSO_SHAPE_TYPE.PICTURE:
+            # Pictures inserted into picture placeholders are p:pic too but report a placeholder shape type.
+            if shape._element.tag == qn("p:pic"):
                 pixel_width, pixel_height = shape.image.size
                 visible_width = pixel_width * (1 - shape.crop_left - shape.crop_right)
                 visible_height = pixel_height * (1 - shape.crop_top - shape.crop_bottom)
@@ -378,7 +383,7 @@ def _segments(paragraph, default_size):
             for line, line_sizes, missing in segments]
 
 
-URL_LINE = re.compile(r"^(https?://)?[\w.-]+\.[a-z]{2,}(/\S*)?$", re.IGNORECASE)
+URL_LINE = re.compile(r"^(https?://)?[\w.-]+\.[a-z]{2,}([/?#]\S*)?$", re.IGNORECASE)
 
 
 def _overflows(frame, width, height, room, default_size, add, slide_id, field):

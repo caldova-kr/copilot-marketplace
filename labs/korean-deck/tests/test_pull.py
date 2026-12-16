@@ -93,6 +93,23 @@ class PullTest(DeckCase):
                         and item.text_frame.text.strip())
         self.assertCountEqual([(c.kind, c.slide_id, c.field) for c in changes], [("added", "pts", name) for name in copied])
 
+    def test_new_slide_with_a_copied_reference_shape_is_added(self):
+        path = self.write(all_kinds_deck(self.dir))
+        deck = model.load_deck(path)
+        out = self.dir / "out.pptx"
+        build.build(deck, path, out)
+        prs = Presentation(str(out))
+        references = next(slide for slide in prs.slides if slide._element.cSld.get("name") == "_references")
+        slide = prs.slides.add_slide(prs.slide_layouts[6])
+        slide.shapes._spTree.append(copy.deepcopy(next(s for s in references.shapes
+                                                       if s.name.startswith("_references:list"))._element))
+        slide.shapes.add_textbox(Inches(1), Inches(5), Inches(4), Inches(0.5)).text_frame.text = "추가 메모"
+        edited = self.dir / "참고 복사.pptx"
+        prs.save(str(edited))
+        added = [c.after for c in pull.diff(edited, deck) if c.kind == "added"]
+        self.assertEqual(len(added), 1)
+        self.assertIn("추가 메모", added[0])
+
     def test_order_counts_known_slides_only(self):
         path = self.write(all_kinds_deck(self.dir))
         deck = model.load_deck(path)

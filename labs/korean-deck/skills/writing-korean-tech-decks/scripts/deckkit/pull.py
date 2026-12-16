@@ -58,9 +58,10 @@ def diff(pptx_path: Path, deck: dict) -> list:
 
     for number, slide in enumerate(prs.slides, start=1):
         stamp = slide._element.cSld.get("name")
-        # Reference slides are generated; older files without a stamp are recognized by their list shapes.
-        if stamp == "_references" or (stamp not in specs and any(
-                shape.name.startswith("_references:") for shape in all_shapes(slide.shapes))):
+        # Reference slides are generated; older files without a stamp count only when all their text is generated.
+        texts = [shape for shape in all_shapes(slide.shapes) if _shape_text(shape)]
+        if stamp == "_references" or (stamp not in specs and texts and all(
+                shape.name.startswith("_references:") for shape in texts)):
             continue
         sid = _slide_id(slide, specs)
         if sid in positions or sid is None:

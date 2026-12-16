@@ -62,6 +62,9 @@ def is_sentence(text: str) -> bool:
         return prev in "니나" or _final_consonant(prev) == 8
     if end == "가":
         return len(word) > 2 and prev in "인는은던"
+    if end == "자":
+        # Proposals such as 살펴보자 · 시작하자, while nouns such as 사용자 · 관리자 stay terms.
+        return prev in "보하가오되두쓰찾읽알넘만"
     return end == "죠"
 
 

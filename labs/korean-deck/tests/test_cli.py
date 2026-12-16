@@ -31,6 +31,7 @@ class CliTest(DeckCase):
     def run_cli(self, *args, encoding=None):
         env = dict(os.environ)
         env.pop("PYTHONUTF8", None)
+        env.pop("PYTHONIOENCODING", None)
         if encoding:
             env["PYTHONIOENCODING"] = encoding
         result = subprocess.run([sys.executable, str(CLI), *map(str, args)], capture_output=True, env=env)

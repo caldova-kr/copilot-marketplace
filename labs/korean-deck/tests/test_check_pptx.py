@@ -2,12 +2,12 @@ import unittest
 
 from pptx import Presentation
 from pptx.dml.color import RGBColor
-from pptx.enum.shapes import MSO_SHAPE
+from pptx.enum.shapes import MSO_SHAPE, PP_PLACEHOLDER
 from pptx.enum.text import MSO_AUTO_SIZE
 from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
 
-from helpers import DeckCase, all_kinds_deck
+from helpers import DeckCase, all_kinds_deck, write_png
 
 from deckkit import build, check_pptx, model
 
@@ -105,6 +105,17 @@ class PptxCheckTest(DeckCase):
             level.append(default)
             styles.append(level)
 
+        def flip_group(prs):
+            slide = prs.slides[2]
+            left = slide.shapes.add_textbox(Inches(1), Inches(6.2), Inches(1.5), Inches(0.4))
+            left.text_frame.text = "왼쪽 메모"
+            spacer = slide.shapes.add_textbox(Inches(10), Inches(6.2), Inches(1.5), Inches(0.4))
+            group = slide.shapes.add_group_shape([left, spacer])
+            group._element.grpSpPr.find(qn("a:xfrm")).set("flipH", "1")
+            # Mirrored, the left note lands where this outside note sits.
+            outside = slide.shapes.add_textbox(Inches(10), Inches(6.2), Inches(1.5), Inches(0.4))
+            outside.text_frame.text = "오른쪽 메모"
+
         def overlap(prs):
             shape(prs.slides[2], "pts:items.1").top = shape(prs.slides[2], "pts:items.0.term").top
 
@@ -175,8 +186,11 @@ class PptxCheckTest(DeckCase):
                  (shrink_to_fit, "warn", "autofit"), (hue_shift, "warn", "fill-contract"),
                  (grow_rotated, "error", "off-slide"), (shrink_cell, "warn", "autofit"),
                  (big_cell_default, "error", "text-overflow"), (darken_with_offset, "warn", "fill-contract"),
-                 (cell_list_style, "warn", "size-contract"), (cell_list_style, "warn", "font-contract")]
-        self.assertEqual([f for f in check_pptx.check(out, deck) if f.level == "error"], [])
+                 (cell_list_style, "warn", "size-contract"), (cell_list_style, "warn", "font-contract"),
+                 (flip_group, "error", "overlap")]
+        baseline = check_pptx.check(out, deck)
+        self.assertEqual([f for f in baseline if f.level == "error"], [])
+        before = {(f.level, f.rule, f.slide_id, f.field) for f in baseline}
         for change, level, rule in cases:
             with self.subTest(change.__name__):
                 prs = Presentation(str(out))
@@ -188,7 +202,9 @@ class PptxCheckTest(DeckCase):
                     # Shrinking a group scales its text with it, so nothing new overflows.
                     self.assertEqual([f for f in found if f.rule == "text-overflow"], [])
                     continue
-                self.assertIn((level, rule), {(f.level, f.rule) for f in found})
+                # The change must add the finding; one already in the untouched deck doesn't count.
+                new = {(f.level, f.rule) for f in found if (f.level, f.rule, f.slide_id, f.field) not in before}
+                self.assertIn((level, rule), new)
                 if level == "warn":
                     self.assertEqual([f for f in found if f.level == "error"], [])
 
@@ -247,15 +263,26 @@ class PptxCheckTest(DeckCase):
         self.assertIn(("warn", "font-contract", "pts"),
                       {(f.level, f.rule, f.slide_id) for f in check_pptx.check(edited, deck)})
 
+    def test_picture_placeholder_is_checked_like_a_picture(self):
+        write_png(self.dir / "ph.png", 400, 200)
+        prs = Presentation()
+        slide = prs.slides.add_slide(prs.slide_layouts[8])
+        frame = next(ph for ph in slide.placeholders if ph.placeholder_format.type == PP_PLACEHOLDER.PICTURE)
+        picture = frame.insert_picture(str(self.dir / "ph.png"))
+        picture.width, picture.height = int(picture.width * 1.2), picture.height
+        path = self.dir / "자리표시자 그림.pptx"
+        prs.save(str(path))
+        self.assertIn("image-distorted", {f.rule for f in check_pptx.check(path, None)})
+
     def test_wrapped_url_tail_is_not_an_orphan(self):
         prs = Presentation()
         slide = prs.slides.add_slide(prs.slide_layouts[6])
         width, size = Inches(4), Pt(11)
         available = width - Inches(0.2)
         # Pick a URL and a sentence whose last wrapped line keeps only one or two characters.
-        url = next(f"HTTPS://EXAMPLE.COM.{'A' * n}" for n in range(1, 200)
-                   if len(check_pptx.wrap(f"HTTPS://EXAMPLE.COM.{'A' * n}", size, available)) > 1
-                   and len(check_pptx.wrap(f"HTTPS://EXAMPLE.COM.{'A' * n}", size, available)[-1]) == 1)
+        url = next(f"HTTPS://EXAMPLE.COM?q={'A' * n}" for n in range(1, 200)
+                   if len(check_pptx.wrap(f"HTTPS://EXAMPLE.COM?q={'A' * n}", size, available)) > 1
+                   and len(check_pptx.wrap(f"HTTPS://EXAMPLE.COM?q={'A' * n}", size, available)[-1]) == 1)
         prose = next("가" * n for n in range(1, 200)
                      if len(check_pptx.wrap("가" * n, size, available)) > 1 and len(check_pptx.wrap("가" * n, size, available)[-1]) == 1)
         for name, text in (("링크", url), ("문장", prose)):

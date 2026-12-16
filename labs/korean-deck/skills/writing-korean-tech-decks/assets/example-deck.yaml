@@ -106,7 +106,7 @@ slides:
     section: 실행 환경
     title: Runner 비교
     columns:
-      - {title: GitHub 호스팅 Runner, items: [관리 불필요, 공개 저장소 무료 · 비공개는 포함량 초과 시 과금, 표준 OS 이미지]}
+      - {title: GitHub 호스팅 Runner, items: [관리 불필요, 표준 Runner는 공개 저장소 무료, larger runner는 항상 과금, 표준 OS 이미지]}
       - {title: 자체 호스팅 Runner, items: [사내망 리소스 접근, 서버 직접 관리, label로 선택]}
     notes: |
       대부분은 GitHub 호스팅 Runner로 충분합니다. 서버를 관리할 필요가 없고 표준 이미지에 흔히 쓰는 도구가 설치되어 있습니다.

@@ -15,6 +15,9 @@ class SourceCheckTest(DeckCase):
         deck = base_deck(points("s01", "왜 Container Apps인가?", ["**Scale to Zero** 지원", "대상: 경영진"],
                                 notes="이 장에서는 구조를 봅니다."), sections=["개념"])
         found = self.findings(deck)
+        propose = self.findings(base_deck(points("s01", "운영", ["함께 살펴보자", "사용자 · 관리자"])))
+        self.assertIn(("warn", "body-sentence", "s01"), propose)
+        self.assertEqual(sum(1 for f in propose if f[1] == "body-sentence"), 1)
         self.assertLessEqual({("warn", "title-sentence", "s01"), ("warn", "markdown", "s01"),
                               ("warn", "meta-audience", "s01"), ("warn", "notes-progress", "s01")}, found)
         audience = self.findings(base_deck(points("s01", "목표: 비용 절감")))
@@ -47,7 +50,7 @@ class SourceCheckTest(DeckCase):
         self.assertNotIn("markdown", {rule for _, rule, _ in names})
         negated = self.findings(base_deck(points("s01", "비공식 기준", ["unofficial reference 목록"])))
         self.assertNotIn("meta-official", {rule for _, rule, _ in negated})
-        for case in (found, audience, predicates, abstract, named, lengths, aspects, raid, english, blank, names, negated):
+        for case in (found, propose, audience, predicates, abstract, named, lengths, aspects, raid, english, blank, names, negated):
             self.assertEqual({f for f in case if f[0] == "error"}, set())
 
     def test_broken_images_unknown_sources_and_internal_material_are_errors(self):
@@ -87,6 +90,7 @@ class SourceCheckTest(DeckCase):
             base_deck(sources={"x": {"title": "운영 문서", "url": "https://example.com 잘못된값"}}),
             base_deck(sources={"x": {"title": "운영 문서", "url": "https://example.com:not-a-port/docs"}}),
             base_deck(points("s01", "개요", items=[])),
+            base_deck(template="t.pptx", layouts={"compare": "  "}),
         ]):
             with self.subTest(index), self.assertRaises(model.DeckError):
                 model.load_deck(self.write(deck))
