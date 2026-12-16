@@ -134,7 +134,7 @@ class BuildTest(DeckCase):
         Presentation().save(str(self.dir / "small.pptx"))
         sources = {f"s{n}": {"title": f"Azure Container Apps 네트워킹과 보안 구성 안내 문서 {n}",
                              "url": f"https://learn.microsoft.com/ko-kr/azure/container-apps/networking-and-security-{n}"}
-                   for n in range(8)}
+                   for n in range(23)}
         deck = all_kinds_deck(self.dir, template="small.pptx", sources={**all_kinds_deck(self.dir)["sources"], **sources})
         deck["slides"][2]["sources"] = list(sources)
         deck, prs, out = self.build(deck)
@@ -145,7 +145,7 @@ class BuildTest(DeckCase):
 
     def test_references_fit_one_slide_before_splitting(self):
         sources = {f"s{n}": {"title": f"Azure Container Apps 문서 {n}",
-                             "url": f"https://learn.microsoft.com/ko-kr/azure/container-apps/page-{n}"} for n in range(20)}
+                             "url": f"https://learn.microsoft.com/ko-kr/azure/container-apps/page-{n}"} for n in range(23)}
         deck = all_kinds_deck(self.dir, sources={**all_kinds_deck(self.dir)["sources"], **sources})
         deck["slides"][2]["sources"] = list(sources)
         deck, prs, out = self.build(deck)
@@ -179,7 +179,7 @@ class BuildTest(DeckCase):
             self.build(all_kinds_deck(self.dir, template="base.pptx", layouts={"compare": "Two Column"}))
 
     def test_short_references_in_one_column_stay_clean(self):
-        sources = {f"s{n}": {"title": f"문서 {n}", "url": f"https://learn.microsoft.com/azure/page-{n}"} for n in range(9)}
+        sources = {f"s{n}": {"title": f"문서 {n}", "url": f"https://learn.microsoft.com/azure/page-{n}"} for n in range(23)}
         deck = all_kinds_deck(self.dir, sources={**all_kinds_deck(self.dir)["sources"], **sources})
         deck["slides"][2]["sources"] = list(sources)
         deck, prs, out = self.build(deck)

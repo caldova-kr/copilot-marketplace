@@ -351,9 +351,11 @@ class Painter:
                    for number, key in enumerate(used, start=1)]
         addresses = [self.deck["sources"][key].get("url", "") for key in used]
         slide, box = self.reference_slide()
-        # One slide is preferred: body size in one column, then caption size in two columns; split only if both overflow.
-        layouts = [("body", 1), ("caption", 2)]
-        size, columns = next((layout for layout in layouts if self.reference_fits(entries, box, *layout)), layouts[-1])
+        # One slide is preferred: body size in one column, then caption size in two columns, then two columns without
+        # the gap between entries; split only if all of them overflow.
+        layouts = [("body", 1, Pt(3)), ("caption", 2, Pt(3)), ("caption", 2, 0)]
+        size, columns, spacing = next((layout for layout in layouts if self.reference_fits(entries, box, *layout)),
+                                      layouts[1])
         width = Emu(int((box[2] - GAP * (columns - 1)) / columns))
         index = 0
         while index < len(entries):
@@ -362,13 +364,13 @@ class Painter:
                                   (box[0] + (width + GAP) * column, box[1], width, box[3]), "").text_frame
                 room, first = box[3] - Inches(0.2), index
                 while index < len(entries):
-                    needed = self.reference_height(entries[index], width, size)
+                    needed = self.reference_height(entries[index], width, size, spacing)
                     if index > first and needed > room:
                         break
                     room -= needed
                     title, url = entries[index]
                     paragraph = frame.paragraphs[0] if index == first else frame.add_paragraph()
-                    paragraph.space_after = Pt(3)
+                    paragraph.space_after = spacing
                     run = paragraph.add_run()
                     run.text = title
                     self.style(run, size=size)
@@ -391,9 +393,10 @@ class Painter:
         slide._element.cSld.set("name", "_references")
         return slide, self.header(slide, {"id": "_references", "title": "참고 문서"})
 
-    def reference_fits(self, entries, box, size, columns):
+    def reference_fits(self, entries, box, size, columns, spacing):
         width = Emu(int((box[2] - GAP * (columns - 1)) / columns))
-        heights, room, column = [self.reference_height(entry, width, size) for entry in entries], box[3] - Inches(0.2), 0
+        heights = [self.reference_height(entry, width, size, spacing) for entry in entries]
+        room, column = box[3] - Inches(0.2), 0
         left = room
         for height in heights:
             if height > left:
@@ -403,13 +406,13 @@ class Painter:
             left -= height
         return True
 
-    def reference_height(self, entry, width, size="body"):
+    def reference_height(self, entry, width, size="body", spacing=Pt(3)):
         title, url = entry
         title_size, url_size = Pt(self.theme["sizes"][size]), Pt(self.theme["sizes"]["caption"])
         lines = len(text_wrap(title, title_size, width - Inches(0.2))) * title_size
         if url:
             lines += len(text_wrap(url, url_size, width - Inches(0.2))) * url_size
-        return lines * 1.2 + Pt(3)
+        return lines * 1.2 + spacing
 
     # -- kinds --------------------------------------------------------------
     def add(self, spec):
