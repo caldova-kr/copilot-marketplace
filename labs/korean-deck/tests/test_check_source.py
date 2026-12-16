@@ -26,13 +26,19 @@ class SourceCheckTest(DeckCase):
         abstract = self.findings(base_deck(points("s01", "Kafka 프로토콜 차이"), points("s02", "Kafka와 Event Hubs 동작 비교")))
         self.assertIn(("warn", "title-abstract", "s01"), abstract)
         self.assertNotIn(("warn", "title-abstract", "s02"), abstract)
+        named = self.findings(base_deck(points("s01", "Kafka와 Event Hubs의 동작 차이")))
+        self.assertNotIn(("warn", "title-abstract", "s01"), named)
+        english = self.findings(base_deck(points("s01", "배포 일정", notes="Deployment is scheduled tomorrow. 한"),
+                                          points("s02", "설정", notes="metadata.max.age.ms를 180000으로 설정합니다.")))
+        self.assertIn(("warn", "notes-korean", "s01"), english)
+        self.assertNotIn(("warn", "notes-korean", "s02"), english)
         blank = self.findings(base_deck(points("s01", "주요 기능", notes="   ")))
         self.assertIn(("warn", "notes-missing", "s01"), blank)
         names = self.findings(base_deck(points("s01", "오프셋 저장", ["__consumer_offsets 토픽"])))
         self.assertNotIn("markdown", {rule for _, rule, _ in names})
         negated = self.findings(base_deck(points("s01", "비공식 기준", ["unofficial reference 목록"])))
         self.assertNotIn("meta-official", {rule for _, rule, _ in negated})
-        for case in (found, audience, predicates, abstract, blank, names, negated):
+        for case in (found, audience, predicates, abstract, named, english, blank, names, negated):
             self.assertEqual({f for f in case if f[0] == "error"}, set())
 
     def test_broken_images_unknown_sources_and_internal_material_are_errors(self):
@@ -45,6 +51,7 @@ class SourceCheckTest(DeckCase):
         deck = base_deck(
             {"id": "i1", "kind": "image", "title": "구성도", "image": "assets/arch.svg", "own": True, "notes": "구성도입니다."},
             {"id": "i2", "kind": "image", "title": "흐름도", "image": "assets/none.png", "sources": ["unknown"], "notes": "흐름입니다."},
+            {"id": "i3", "kind": "image", "title": "정상 이미지", "image": "assets/ok.png", "own": True, "notes": "정상 이미지입니다."},
             points("s01", "운영 기준", sources=["eng"]), points("s02", "운영 절차", sources=["port"]),
             points("s03", "서비스 구성", sources=["sub"]), points("s04", "운영 문서", sources=["dot"]), sources=sources)
         errors = {(rule, sid) for level, rule, sid in self.findings(deck) if level == "error"}

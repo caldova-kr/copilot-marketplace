@@ -56,6 +56,30 @@ class PptxCheckTest(DeckCase):
             title.height = int(title.height / 4)
             title.text_frame.auto_size = MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE
 
+        def hue_shift(prs):
+            fill = shape(prs.slides[3], "crd:_card.0")._element.spPr.find(qn("a:solidFill"))
+            color = next(iter(fill))
+            color.append(color.makeelement(qn("a:hueOff"), {"val": "5400000"}))
+
+        def grow_rotated(prs):
+            box = prs.slides[2].shapes.add_textbox(Inches(0.2), Inches(3), Inches(1), Inches(0.5))
+            box.text_frame.auto_size = MSO_AUTO_SIZE.SHAPE_TO_FIT_TEXT
+            box.text_frame.word_wrap = True
+            box.text_frame.text = "KEDA 기반 확장 " * 12
+            box.rotation = 90
+
+        def shrink_cell(prs):
+            cell = shape(prs.slides[7], "tbl:table").table.cell(1, 1)
+            cell.text_frame.paragraphs[0].text = "사용량 기반\v초당 과금\v요청 수 과금\v무료 제공량"
+            cell.text_frame.auto_size = MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE
+
+        def big_cell_default(prs):
+            paragraph = shape(prs.slides[7], "tbl:table").table.cell(1, 1).text_frame.paragraphs[0]
+            for run in paragraph.runs:
+                run.font.size = None
+            props = paragraph._p.get_or_add_pPr()
+            props.append(props.makeelement(qn("a:defRPr"), {"sz": "4400"}))
+
         def overlap(prs):
             shape(prs.slides[2], "pts:items.1").top = shape(prs.slides[2], "pts:items.0.term").top
 
@@ -123,7 +147,9 @@ class PptxCheckTest(DeckCase):
                  (recolor, "warn", "color-contract"), (grow_into_next, "error", "overlap"),
                  (grow_in_scaled_group, "error", "overlap"), (style_fill, "warn", "fill-contract"),
                  (inherited_run_style, "warn", "size-contract"), (inherited_run_style, "warn", "font-contract"),
-                 (shrink_to_fit, "warn", "autofit")]
+                 (shrink_to_fit, "warn", "autofit"), (hue_shift, "warn", "fill-contract"),
+                 (grow_rotated, "error", "off-slide"), (shrink_cell, "warn", "autofit"),
+                 (big_cell_default, "error", "text-overflow")]
         self.assertEqual([f for f in check_pptx.check(out, deck) if f.level == "error"], [])
         for change, level, rule in cases:
             with self.subTest(change.__name__):

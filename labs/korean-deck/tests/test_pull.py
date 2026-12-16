@@ -93,6 +93,32 @@ class PullTest(DeckCase):
                         and item.text_frame.text.strip())
         self.assertCountEqual([(c.kind, c.slide_id, c.field) for c in changes], [("added", "pts", name) for name in copied])
 
+    def test_order_counts_known_slides_only(self):
+        path = self.write(all_kinds_deck(self.dir))
+        deck = model.load_deck(path)
+        out = self.dir / "out.pptx"
+        build.build(deck, path, out)
+        prs = Presentation(str(out))
+        prs.slides.add_slide(prs.slide_layouts[6])
+        ids = prs.slides._sldIdLst
+        new, first, second = ids[-1], ids[0], ids[1]
+        for item in (new, first, second):
+            ids.remove(item)
+        for index, item in enumerate((new, second, first)):
+            ids.insert(index, item)
+        # A reference shape copied onto a content slide must not hide that slide.
+        references = next(slide for slide in prs.slides if any(s.name.startswith("_references:") for s in slide.shapes))
+        target = prs.slides[3]
+        target.shapes._spTree.append(copy.deepcopy(next(s for s in references.shapes
+                                                         if s.name.startswith("_references:list"))._element))
+        edited = self.dir / "순서.pptx"
+        prs.save(str(edited))
+        a, b = deck["slides"][0]["id"], deck["slides"][1]["id"]
+        changes = [(c.kind, c.slide_id, c.field, c.before, c.after) for c in pull.diff(edited, deck)]
+        self.assertCountEqual([c for c in changes if c[0] == "moved"],
+                              [("moved", b, "order", "2", "1"), ("moved", a, "order", "1", "2")])
+        self.assertNotIn("removed", {c[0] for c in changes})
+
     def test_duplicated_managed_shape_is_reported(self):
         path = self.write(all_kinds_deck(self.dir))
         deck = model.load_deck(path)

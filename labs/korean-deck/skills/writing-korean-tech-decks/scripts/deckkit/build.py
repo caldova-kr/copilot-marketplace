@@ -388,6 +388,7 @@ class Painter:
 
     def reference_slide(self):
         slide = self.new_slide(self.title_layout)
+        slide._element.cSld.set("name", "_references")
         return slide, self.header(slide, {"id": "_references", "title": "참고 문서"})
 
     def reference_fits(self, entries, box, size, columns):

@@ -57,7 +57,10 @@ def diff(pptx_path: Path, deck: dict) -> list:
     changes, positions = [], {}
 
     for number, slide in enumerate(prs.slides, start=1):
-        if any(shape.name.startswith("_references:") for shape in all_shapes(slide.shapes)):
+        stamp = slide._element.cSld.get("name")
+        # Reference slides are generated; older files without a stamp are recognized by their list shapes.
+        if stamp == "_references" or (stamp not in specs and any(
+                shape.name.startswith("_references:") for shape in all_shapes(slide.shapes))):
             continue
         sid = _slide_id(slide, specs)
         if sid in positions or sid is None:
@@ -106,7 +109,8 @@ def diff(pptx_path: Path, deck: dict) -> list:
             changes.append(Change(spec["id"], "", spec["title"], "", "removed"))
     deck_position = {spec["id"]: index for index, spec in enumerate(deck["slides"], start=1)}
     remaining = [spec["id"] for spec in deck["slides"] if spec["id"] in positions]
-    for expected_id, (sid, position) in zip(remaining, positions.items()):
+    # Order is compared among known slides only; added slides don't shift the reported position.
+    for rank, (expected_id, sid) in enumerate(zip(remaining, positions), start=1):
         if expected_id != sid:
-            changes.append(Change(sid, "order", str(deck_position[sid]), str(position), "moved"))
+            changes.append(Change(sid, "order", str(deck_position[sid]), str(rank), "moved"))
     return changes

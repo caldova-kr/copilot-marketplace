@@ -5,6 +5,12 @@ from urllib.parse import urlsplit
 from .model import Finding, text_fields
 
 HANGUL = re.compile("[가-힣]")
+KOREAN_SHARE = 0.4  # share of words with Hangul; real Korean notes with English terms stay above 0.8
+
+
+def _korean(text):
+    words = text.split()
+    return bool(words) and sum(bool(HANGUL.search(word)) for word in words) / len(words) >= KOREAN_SHARE
 IMAGE_TYPES = (".png", ".jpg", ".jpeg", ".gif")
 TAIL = re.compile(r"[:：]\s|\s[—–-]\s|→|->")
 LABEL = re.compile(r"^\s*\[[^\]\n]{1,20}\]", re.MULTILINE)
@@ -104,7 +110,7 @@ def check(deck: dict, ruleset: dict, base: Path) -> list:
             add("notes-missing", sid, "notes", "발표자 노트가 없습니다.")
         else:
             every_field.append((sid, "notes", notes))
-            if korean_notes and not HANGUL.search(notes):
+            if korean_notes and not _korean(notes):
                 add("notes-korean", sid, "notes", "발표자 노트가 한국어가 아닙니다.")
             if LABEL.search(notes):
                 add("notes-label", sid, "notes", "노트에 [핵심 메시지] 같은 라벨이 있습니다.", "말하듯 이어지는 문단으로")

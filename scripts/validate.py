@@ -1,21 +1,19 @@
 import json
 import re
 import sys
-import unicodedata
 from pathlib import Path
 
 import yaml
 
 
+# XML 1.0 (5th edition) NameStartChar and NameChar code point ranges.
+NAME_START = (":A-Z_a-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u02ff\u0370-\u037d\u037f-\u1fff\u200c-\u200d"
+              "\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd\U00010000-\U000effff")
+NAME = re.compile(f"[{NAME_START}][{NAME_START}\\-.0-9\u00b7\u0300-\u036f\u203f-\u2040]*")
+
+
 def _xml_name(text):
-    """XML 1.0 Name: a letter, '_' or ':' first, then letters, digits, combining marks, '-', '.', ':' or '·'."""
-    def start(char):
-        return char in "_:" or unicodedata.category(char).startswith("L") or unicodedata.category(char) == "Nl"
-
-    def rest(char):
-        return start(char) or char in "-.\u00b7" or unicodedata.category(char)[0] in "MN" or char in "\u203f\u2040"
-
-    return bool(text) and start(text[0]) and all(rest(char) for char in text[1:])
+    return bool(NAME.fullmatch(text))
 
 
 def _has_xml_tag(text):

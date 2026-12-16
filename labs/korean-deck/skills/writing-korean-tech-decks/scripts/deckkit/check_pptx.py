@@ -137,6 +137,18 @@ def _style_overridden(element, ref):
     return True  # effect and font references: effects aren't checked, run colors are checked directly
 
 
+# Lighter tones (transparency, tint, lighten) of a contract color stay inside the contract.
+LIGHTER = {"alpha", "alphaMod", "alphaOff", "tint", "lumMod", "lumOff"}
+
+
+def _tone(node, value):
+    """The color value, or a marked value when a transform shifts hue, saturation or darkens it."""
+    transforms = {child.tag.split("}")[1]: child.get("val") for child in node}
+    darkened = "lumMod" in transforms and "lumOff" not in transforms and int(transforms["lumMod"] or 100000) < 100000
+    shifted = [name for name in transforms if name not in LIGHTER]
+    return f"{value}+{(shifted or ['lumMod'])[0]}" if shifted or darkened else value
+
+
 def _colors(element, scheme):
     """(hex, is_text) for every color that shows, including p:style fill/line colors spPr doesn't override."""
     for node in element.iter(f"{A}srgbClr", f"{A}schemeClr"):
@@ -149,7 +161,7 @@ def _colors(element, scheme):
         value = node.get("val", "")
         value = value.upper() if node.tag == f"{A}srgbClr" else scheme.get(value)
         if value:
-            yield value, any(parent.tag.endswith(("}rPr", "}defRPr", "}endParaRPr")) for parent in ancestors)
+            yield _tone(node, value), any(parent.tag.endswith(("}rPr", "}defRPr", "}endParaRPr")) for parent in ancestors)
 
 
 def _frames(shape):
@@ -253,6 +265,9 @@ def check(pptx_path: Path, deck=None) -> list:
                     # The box grows to fit; map the grown local box to slide space for bounds and overlap.
                     box = bounds(needed)
                     overflow = box[1] + box[3] > prs.slide_height + TOLERANCE
+                    if (box[0] < -TOLERANCE or box[1] < -TOLERANCE
+                            or box[0] + box[2] > prs.slide_width + TOLERANCE) and not overflow:
+                        add("error", "off-slide", slide_id, field, "자동으로 커진 텍스트 상자가 슬라이드 밖으로 나갑니다.")
                 # Shrink-to-fit text is scaled down by PowerPoint; the autofit warning already covers it.
                 if overflow and frame.auto_size != MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE:
                     add("error", "text-overflow", slide_id, field, "텍스트가 상자 높이를 넘칠 가능성이 높습니다.", "문구 줄이기 또는 슬라이드 나누기")
@@ -267,7 +282,11 @@ def check(pptx_path: Path, deck=None) -> list:
                             continue
                         cell_width = sum(widths[column_index:column_index + cell.span_width])
                         cell_height = sum(heights[row_index:row_index + cell.span_height])
-                        if _overflows(cell.text_frame, cell_width, cell_height, cell_height, lambda _: body_size,
+                        frame = cell.text_frame
+                        if frame.auto_size == MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE:
+                            continue  # PowerPoint shrinks it; the autofit warning covers it
+                        if _overflows(frame, cell_width, cell_height, cell_height,
+                                      lambda paragraph: _inherited_size(shape, paragraph) or body_size,
                                       add, slide_id, field)[0]:
                             add("error", "text-overflow", slide_id, field, "표 셀 내용이 행 높이를 넘칩니다.", "셀 문구 줄이기 또는 표 나누기")
 
