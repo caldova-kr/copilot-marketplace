@@ -15,9 +15,10 @@ class SourceCheckTest(DeckCase):
         deck = base_deck(points("s01", "왜 Container Apps인가?", ["**Scale to Zero** 지원", "대상: 경영진"],
                                 notes="이 장에서는 구조를 봅니다."), sections=["개념"])
         found = self.findings(deck)
-        self.assertEqual({f for f in found if f[0] == "error"}, set())
         self.assertLessEqual({("warn", "title-sentence", "s01"), ("warn", "markdown", "s01"),
                               ("warn", "meta-audience", "s01"), ("warn", "notes-progress", "s01")}, found)
+        audience = self.findings(base_deck(points("s01", "목표: 비용 절감")))
+        self.assertIn(("warn", "meta-audience", "s01"), audience)
         predicates = self.findings(base_deck(points("s01", "성능이 좋다"), points("s02", "Container Apps가 빠르다"),
                                              points("s03", "AWS 람다 비교")))
         self.assertLessEqual({("warn", "title-sentence", "s01"), ("warn", "title-sentence", "s02")}, predicates)
@@ -31,6 +32,8 @@ class SourceCheckTest(DeckCase):
         self.assertNotIn("markdown", {rule for _, rule, _ in names})
         negated = self.findings(base_deck(points("s01", "비공식 기준", ["unofficial reference 목록"])))
         self.assertNotIn("meta-official", {rule for _, rule, _ in negated})
+        for case in (found, audience, predicates, abstract, blank, names, negated):
+            self.assertEqual({f for f in case if f[0] == "error"}, set())
 
     def test_broken_images_unknown_sources_and_internal_material_are_errors(self):
         write_png(self.dir / "assets" / "ok.png", 40, 20)
@@ -65,11 +68,14 @@ class SourceCheckTest(DeckCase):
             base_deck(sources={"x": {"title": ["foo"]}}),
             base_deck(sources={"x": {"title": "문서"}}),
             base_deck(sources={"x": {"title": "운영 문서", "url": "eng.ms/docs/example"}}),
+            base_deck(sources={"x": {"title": "운영 문서", "url": "https://example.com 잘못된값"}}),
+            base_deck(points("s01", "개요", items=[])),
         ]):
             with self.subTest(index), self.assertRaises(model.DeckError):
                 model.load_deck(self.write(deck))
-        with self.assertRaises(model.DeckError):
-            theme.resolve(model.load_deck(self.write(base_deck(theme=[]))))
+        for bad_theme in ([], {"font": ""}, {"font": False}):
+            with self.subTest(theme=bad_theme), self.assertRaises(model.DeckError):
+                theme.resolve(model.load_deck(self.write(base_deck(theme=bad_theme))))
         (self.dir / "bad-scope.yaml").write_text("rules:\n  - {id: x, pattern: x, scope: 1}\n", encoding="utf-8")
         (self.dir / "shadow.yaml").write_text("rules:\n  - {id: internal-source, pattern: foo, level: warn}\n", encoding="utf-8")
         (self.dir / "bad-glossary.yaml").write_text("glossary: [Kubernetes]\n", encoding="utf-8")

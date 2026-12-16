@@ -40,7 +40,7 @@ def base_deck(*slides, **top):
 
 def points(slide_id, title, items=None, notes="Container Apps의 주요 기능을 소개합니다.", **extra):
     slide = {"id": slide_id, "kind": "points", "title": title,
-             "items": items or [{"term": "자동 확장", "text": "KEDA 기반"}], "notes": notes}
+             "items": items if items is not None else [{"term": "자동 확장", "text": "KEDA 기반"}], "notes": notes}
     slide.update(extra)
     return slide
 

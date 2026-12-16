@@ -1,6 +1,7 @@
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import yaml
 
@@ -23,6 +24,16 @@ class Finding:
     rule: str
     message: str
     suggest: str = ""
+
+
+def _absolute_url(url: str) -> bool:
+    if re.search(r"\s", url):
+        return False
+    try:
+        parts = urlsplit(url)
+        return parts.scheme in ("http", "https") and bool(parts.hostname)
+    except ValueError:
+        return False
 
 
 def read_yaml(path: Path):
@@ -214,7 +225,7 @@ def load_deck(path: Path) -> dict:
             continue
         source["title"] = _text(source.get("title"), f"sources.{key}.title", errors)
         source["url"] = _text(source.get("url"), f"sources.{key}.url", errors)
-        if source["url"] and not re.match(r"https?://[^/\s]+", source["url"]):
+        if source["url"] and not _absolute_url(source["url"]):
             errors.append(f"sources.{key}.url: http:// 또는 https://로 시작하는 전체 주소가 필요합니다.")
     deck["sources"] = sources
     deck["sections"] = _texts(_given(deck, "sections", []), "sections", errors, minimum=0)

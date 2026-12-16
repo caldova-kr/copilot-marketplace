@@ -167,7 +167,11 @@ class BuildTest(DeckCase):
         picture = next(item for item in image.shapes if item.name == "img:image")
         self.assertGreaterEqual(picture.left, frame.left)
         self.assertLessEqual(picture.left + picture.width, frame.left + frame.width + 1)
+        self.assertEqual(len([item for item in image.shapes if item.name.startswith("img:items.")]), 2)
         self.assert_clean(deck, out)
+        cover = prs.slides[0].shapes.title
+        # A template cover keeps its layout's text color (e.g. white on a stock photo).
+        self.assertTrue(all(run.font.color.type is None for p in cover.text_frame.paragraphs for run in p.runs))
         with self.assertRaisesRegex(model.DeckError, "Two Column"):
             self.build(all_kinds_deck(self.dir, template="base.pptx", layouts={"compare": "Two Column"}))
 

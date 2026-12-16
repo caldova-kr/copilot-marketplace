@@ -19,7 +19,7 @@ rules:
 
   - id: meta-audience
     pattern: '^\s*(대상|청중|발표자|부제|목표)\s*[:：]'
-    scope: [body]
+    scope: [title, body]
     level: warn
     reason: 청중·부제·목표 같은 작성 정보가 슬라이드에 노출됩니다.
     suggest: audience는 원고 메타데이터로만 관리

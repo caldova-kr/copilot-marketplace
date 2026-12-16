@@ -141,7 +141,8 @@ class Painter:
         font.name = self.theme["font"]
         font.size = Pt(self.theme["sizes"][size])
         font.bold = bold
-        font.color.rgb = RGBColor.from_string(self.color(color))
+        if color is not None:  # None keeps the template placeholder's own text color
+            font.color.rgb = RGBColor.from_string(self.color(color))
         rpr = run._r.get_or_add_rPr()
         ea = rpr.find(qn("a:ea"))
         if ea is None:
@@ -436,12 +437,13 @@ class Painter:
             title = self.text(slide, f"{sid}:title", (left, Inches(2.4), width, Inches(1.4)), spec["title"],
                               MSO_ANCHOR.BOTTOM, size="title", color=ink, bold=True)
         else:
+            # Template covers often put light text on a photo; keep the layout's own colors there.
             title.name = f"{sid}:title"
-            self.fill_frame(title.text_frame, spec["title"], "title", ink, True)
+            self.fill_frame(title.text_frame, spec["title"], "title", None if self.templated else ink, True)
         if spec.get("subtitle"):
             if subtitle is not None:
                 subtitle.name = f"{sid}:subtitle"
-                self.fill_frame(subtitle.text_frame, spec["subtitle"], color=sub)
+                self.fill_frame(subtitle.text_frame, spec["subtitle"], color=None if self.templated else sub)
             else:
                 self.text(slide, f"{sid}:subtitle", (left, title.top + title.height + Inches(0.2), width, Inches(0.6)),
                           spec["subtitle"], color=sub)
@@ -452,7 +454,7 @@ class Painter:
         sid = spec["id"]
         title = next((ph for ph in slide.placeholders if ph.placeholder_format.type in TITLE_TYPES), None)
         if title is not None:
-            self.header(slide, spec, "background" if self.dark else "text")
+            self.header(slide, spec, None if self.templated else "background" if self.dark else "text")
             return
         if self.framed:
             left = Inches(1.1)
@@ -646,7 +648,7 @@ class Painter:
         if frames:
             # Fit images inside the template's picture placeholder; the caption goes in its caption area.
             self.header(slide, spec)
-            left, top, width, height = frames[0]
+            left, top, width, height = self.side_items(slide, spec, frames[0])
             if isinstance(spec["image"], list):
                 half = Emu(int((width - GAP) / 2))
                 for index, relative in enumerate(spec["image"]):

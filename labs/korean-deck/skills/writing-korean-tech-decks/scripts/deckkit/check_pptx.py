@@ -97,8 +97,11 @@ def _walk(shapes, mapping=_identity):
             xs, ys = [x for x, _ in corners], [y for _, y in corners]
             return min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)
 
+        origin = place(left, top)
+        axes = tuple(math.dist(origin, place(*corner)) for corner in ((left + width, top), (left, top + height)))
         # Text is measured in the shape's own coordinates: a scaled group scales its text along with the box.
-        yield shape, bounds(height), (width, height), bounds
+        # Pictures compare the displayed axis lengths, so a group stretched on one axis shows as distortion.
+        yield shape, bounds(height), (width, height), bounds, axes
 
 
 def _scheme(prs) -> dict:
@@ -171,7 +174,7 @@ def check(pptx_path: Path, deck=None) -> list:
 
     for number, slide in enumerate(prs.slides, start=1):
         placed = []
-        for shape, box, (width, height), bounds in _walk(slide.shapes):
+        for shape, box, (width, height), bounds, (shown_width, shown_height) in _walk(slide.shapes):
             parts = split_name(shape.name)
             slide_id, field = parts if parts else (f"slide{number}", shape.name)
             left, top = box[0], box[1]
@@ -187,7 +190,7 @@ def check(pptx_path: Path, deck=None) -> list:
                 visible_height = pixel_height * (1 - shape.crop_top - shape.crop_bottom)
                 if visible_width <= 0 or visible_height <= 0:
                     add("error", "image-cropped", slide_id, field, "이미지가 모두 잘려 보이지 않습니다.", "자르기를 되돌리거나 이미지 삭제")
-                elif height and abs((width / height) / (visible_width / visible_height) - 1) > 0.02:
+                elif shown_height and abs((shown_width / shown_height) / (visible_width / visible_height) - 1) > 0.02:
                     add("error", "image-distorted", slide_id, field, "이미지 가로세로 비율이 원본과 다릅니다.", "원본 비율로 다시 넣기")
                 placed.append((slide_id, field, box, shape.name))
 

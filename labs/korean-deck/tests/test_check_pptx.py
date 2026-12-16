@@ -31,6 +31,11 @@ class PptxCheckTest(DeckCase):
             picture = shape(prs.slides[6], "img:image")
             picture.width = int(picture.width * 1.1)
 
+        def stretch_group(prs):
+            picture = shape(prs.slides[6], "img:image")
+            group = prs.slides[6].shapes.add_group_shape([picture])
+            group.width = int(group.width * 1.2)
+
         def overlap(prs):
             shape(prs.slides[2], "pts:items.1").top = shape(prs.slides[2], "pts:items.0.term").top
 
@@ -93,7 +98,7 @@ class PptxCheckTest(DeckCase):
                  (rotate_off_slide, "error", "off-slide"), (double_spacing, "error", "text-overflow"), (theme_fill, "warn", "fill-contract"),
                  (scale_group, "ok", None),
                  (tall_cell, "error", "text-overflow"),
-                 (stretch_image, "error", "image-distorted"), (overlap, "error", "overlap"),
+                 (stretch_image, "error", "image-distorted"), (stretch_group, "error", "image-distorted"), (overlap, "error", "overlap"),
                  (refont, "warn", "font-contract"), (resize, "warn", "size-contract"),
                  (recolor, "warn", "color-contract"), (grow_into_next, "error", "overlap"),
                  (grow_in_scaled_group, "error", "overlap")]

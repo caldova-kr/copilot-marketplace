@@ -82,7 +82,10 @@ def resolve(deck: dict, template=None) -> dict:
     unknown = set(theme) - {"font", "sizes", "colors", "background"}
     if unknown:
         raise DeckError(f"theme: {', '.join(sorted(unknown))}은(는) 쓸 수 없습니다. 글꼴은 theme.font 하나만 지정합니다.")
-    font = theme.get("font") or (template_font(template) if template is not None else None) or base["font"]
+    if "font" in theme:
+        font = theme["font"]
+    else:
+        font = (template_font(template) if template is not None else None) or base["font"]
     if not isinstance(font, str) or not font.strip():
         raise DeckError("theme.font: 글꼴 이름 하나가 필요합니다.")
     result = {"font": font, "layout": {"frame": "none", **base["layout"]}}

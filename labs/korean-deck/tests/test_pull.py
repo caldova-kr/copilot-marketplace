@@ -98,12 +98,13 @@ class PullTest(DeckCase):
         build.build(deck, path, out)
         prs = Presentation(str(out))
         slide = next(item for item in prs.slides if any(shape.name == "pan:panels.0.code" for shape in item.shapes))
-        code = shape(slide, "pan:panels.0.code").text_frame.paragraphs[0].runs[0]
-        code.text = "    " + code.text
+        frame = shape(slide, "pan:panels.0.code").text_frame
+        original = frame.text
+        frame.paragraphs[0].runs[0].text = "    " + frame.paragraphs[0].runs[0].text
         edited = self.dir / "들여쓰기.pptx"
         prs.save(str(edited))
-        self.assertEqual([(c.kind, c.slide_id, c.field) for c in pull.diff(edited, deck)],
-                         [("changed", "pan", "panels.0.code")])
+        self.assertEqual([(c.kind, c.slide_id, c.field, c.after) for c in pull.diff(edited, deck)],
+                         [("changed", "pan", "panels.0.code", "    " + original)])
 
 
 if __name__ == "__main__":
