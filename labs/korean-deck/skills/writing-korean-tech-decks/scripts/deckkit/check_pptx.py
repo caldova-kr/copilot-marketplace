@@ -144,7 +144,10 @@ LIGHTER = {"alpha", "alphaMod", "alphaOff", "tint", "lumMod", "lumOff"}
 def _tone(node, value):
     """The color value, or a marked value when a transform shifts hue, saturation or darkens it."""
     transforms = {child.tag.split("}")[1]: child.get("val") for child in node}
-    darkened = "lumMod" in transforms and "lumOff" not in transforms and int(transforms["lumMod"] or 100000) < 100000
+    # lumMod/lumOff map luminance L to L * mod + off; it never darkens only when off >= 0 and mod + off >= 1.
+    mod = int(transforms.get("lumMod") or 100000) / 100000
+    off = int(transforms.get("lumOff") or 0) / 100000
+    darkened = off < 0 or mod + off < 1
     shifted = [name for name in transforms if name not in LIGHTER]
     return f"{value}+{(shifted or ['lumMod'])[0]}" if shifted or darkened else value
 
@@ -247,8 +250,8 @@ def check(pptx_path: Path, deck=None) -> list:
                             if not run.text.strip():
                                 continue
                             # Runs without their own font or size show the inherited one, so check that.
-                            name = _inherited_font(shape, paragraph, run)
-                            size = run.font.size or _inherited_size(shape, paragraph)
+                            name = _inherited_font(shape, paragraph, run, frame._txBody)
+                            size = run.font.size or _inherited_size(shape, paragraph, frame._txBody)
                             if name and not name.startswith("+") and name not in contract["fonts"]:
                                 add("warn", "font-contract", slide_id, field, f"테마에 없는 글꼴입니다: {name}")
                             if size and size not in contract["sizes"]:
@@ -286,7 +289,7 @@ def check(pptx_path: Path, deck=None) -> list:
                         if frame.auto_size == MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE:
                             continue  # PowerPoint shrinks it; the autofit warning covers it
                         if _overflows(frame, cell_width, cell_height, cell_height,
-                                      lambda paragraph: _inherited_size(shape, paragraph) or body_size,
+                                      lambda paragraph: _inherited_size(shape, paragraph, frame._txBody) or body_size,
                                       add, slide_id, field)[0]:
                             add("error", "text-overflow", slide_id, field, "표 셀 내용이 행 높이를 넘칩니다.", "셀 문구 줄이기 또는 표 나누기")
 
@@ -310,53 +313,46 @@ def _style_size(container, level):
     return int(props.get("sz")) if props is not None and props.get("sz") else None
 
 
-def _inherited_font(shape, paragraph, run):
-    """Latin typeface a run shows: its own, then the paragraph default, then the text body list style."""
+def _defaults(shape, paragraph, body=None):
+    """Run defaults (a:defRPr) a paragraph inherits, nearest first: paragraph, its text body, placeholder layout and
+    master placeholders, then the master title/body text style."""
+    level = paragraph.level
+    props = paragraph._p.find(qn("a:pPr"))
+    yield props.find(qn("a:defRPr")) if props is not None else None
+    bodies = [body if body is not None else shape._element.find(qn("p:txBody"))]
+    if shape.is_placeholder:
+        try:
+            layout = shape._base_placeholder
+            for source in (layout, layout._base_placeholder if layout is not None else None):
+                bodies.append(source._element.find(qn("p:txBody")) if source is not None else None)
+        except (AttributeError, KeyError):
+            pass
+    containers = [item.find(qn("a:lstStyle")) if item is not None else None for item in bodies]
+    if shape.is_placeholder:
+        kind = shape.placeholder_format.type
+        style = "p:titleStyle" if kind in (PP_PLACEHOLDER.TITLE, PP_PLACEHOLDER.CENTER_TITLE) else "p:bodyStyle"
+        styles = shape.part.slide_layout.slide_master._element.find(qn("p:txStyles"))
+        containers.append(styles.find(qn(style)) if styles is not None else None)
+    for container in containers:
+        level_props = container.find(qn(f"a:lvl{level + 1}pPr")) if container is not None else None
+        yield level_props.find(qn("a:defRPr")) if level_props is not None else None
+
+
+def _inherited_font(shape, paragraph, run, body=None):
+    """Latin typeface a run shows: its own, then the nearest inherited default."""
     props = run._r.find(qn("a:rPr"))
-    latin = props.find(qn("a:latin")) if props is not None else None
-    if latin is not None and latin.get("typeface"):
-        return latin.get("typeface")
-    paragraph_props = paragraph._p.find(qn("a:pPr"))
-    sources = [paragraph_props.find(qn("a:defRPr")) if paragraph_props is not None else None]
-    body = shape._element.find(qn("p:txBody")) if hasattr(shape, "_element") else None
-    styles = body.find(qn("a:lstStyle")) if body is not None else None
-    if styles is not None:
-        level = styles.find(qn(f"a:lvl{paragraph.level + 1}pPr"))
-        sources.append(level.find(qn("a:defRPr")) if level is not None else None)
-    for source in sources:
+    for source in [props, *_defaults(shape, paragraph, body)]:
         latin = source.find(qn("a:latin")) if source is not None else None
         if latin is not None and latin.get("typeface"):
             return latin.get("typeface")
     return None
 
 
-def _inherited_size(shape, paragraph):
-    """Font size a run without its own size gets: paragraph, text body, then placeholder layout and master styles."""
-    level = paragraph.level
-    props = paragraph._p.find(qn("a:pPr"))
-    props = props.find(qn("a:defRPr")) if props is not None else None
-    if props is not None and props.get("sz"):
-        return Pt(int(props.get("sz")) / 100)
-    chain = [shape]
-    if shape.is_placeholder:
-        try:
-            layout = shape._base_placeholder
-            chain += [layout, layout._base_placeholder if layout is not None else None]
-        except (AttributeError, KeyError):
-            pass
-    for source in chain:
-        body = getattr(source, "_element", None)
-        body = body.find(qn("p:txBody")) if body is not None else None
-        size = _style_size(body.find(qn("a:lstStyle")) if body is not None else None, level)
-        if size:
-            return Pt(size / 100)
-    if shape.is_placeholder:
-        kind = shape.placeholder_format.type
-        style = "p:titleStyle" if kind in (PP_PLACEHOLDER.TITLE, PP_PLACEHOLDER.CENTER_TITLE) else "p:bodyStyle"
-        styles = shape.part.slide_layout.slide_master._element.find(qn("p:txStyles"))
-        size = _style_size(styles.find(qn(style)) if styles is not None else None, level)
-        if size:
-            return Pt(size / 100)
+def _inherited_size(shape, paragraph, body=None):
+    """Font size a run without its own size gets from the nearest inherited default."""
+    for source in _defaults(shape, paragraph, body):
+        if source is not None and source.get("sz"):
+            return Pt(int(source.get("sz")) / 100)
     return None
 
 
@@ -382,7 +378,7 @@ def _segments(paragraph, default_size):
             for line, line_sizes, missing in segments]
 
 
-URL_LINE = re.compile(r"^(https?://)?[\w.-]+\.[a-z]{2,}/\S*$")
+URL_LINE = re.compile(r"^(https?://)?[\w.-]+\.[a-z]{2,}(/\S*)?$", re.IGNORECASE)
 
 
 def _overflows(frame, width, height, room, default_size, add, slide_id, field):

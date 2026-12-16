@@ -115,9 +115,22 @@ class PullTest(DeckCase):
         prs.save(str(edited))
         a, b = deck["slides"][0]["id"], deck["slides"][1]["id"]
         changes = [(c.kind, c.slide_id, c.field, c.before, c.after) for c in pull.diff(edited, deck)]
-        self.assertCountEqual([c for c in changes if c[0] == "moved"],
-                              [("moved", b, "order", "2", "1"), ("moved", a, "order", "1", "2")])
-        self.assertNotIn("removed", {c[0] for c in changes})
+        self.assertCountEqual(changes, [("moved", b, "order", "2", "1"), ("moved", a, "order", "1", "2")])
+
+    def test_duplicated_code_keeps_indentation(self):
+        path = self.write(all_kinds_deck(self.dir))
+        deck = model.load_deck(path)
+        out = self.dir / "out.pptx"
+        build.build(deck, path, out)
+        prs = Presentation(str(out))
+        slide = next(item for item in prs.slides if any(s.name == "pan:panels.0.code" for s in item.shapes))
+        slide.shapes._spTree.append(copy.deepcopy(shape(slide, "pan:panels.0.code")._element))
+        slide.shapes[-1].text_frame.paragraphs[0].runs[0].text = "    indented()"
+        edited = self.dir / "코드 복제.pptx"
+        prs.save(str(edited))
+        added = [c.after for c in pull.diff(edited, deck) if c.kind == "added"]
+        self.assertEqual(len(added), 1)
+        self.assertTrue(added[0].startswith("    indented()"))
 
     def test_duplicated_managed_shape_is_reported(self):
         path = self.write(all_kinds_deck(self.dir))

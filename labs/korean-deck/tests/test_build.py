@@ -197,6 +197,10 @@ class BuildTest(DeckCase):
         template.save(str(self.dir / "scrgb.pptx"))
         reloaded = Presentation(str(self.dir / "scrgb.pptx"))
         self.assertEqual(theme.template_colors(reloaded)["accent"], "0080FF")
+        # Extended-gamut channels outside 0~100% are clamped to the 8-bit range.
+        wide = etree.fromstring('<a:scrgbClr xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+                                'r="-5000" g="0" b="120000"/>')
+        self.assertEqual(theme._color_hex(wide), "0000FF")
         # Korean decks take the theme's Hangul font, not its Latin one.
         self.assertEqual(theme.template_font(reloaded), "맑은 고딕")
         xml = xml.replace('<a:accent1><a:scrgbClr r="0" g="21586" b="100000"/></a:accent1>',

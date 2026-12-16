@@ -189,7 +189,7 @@ def check(deck: dict, ruleset: dict, base: Path) -> list:
         preferred = entry.get("preferred", "")
         for variant in entry.get("variants", []):
             for sid, field, text in every_field:
-                if variant in text:
+                if _contains(text, variant):
                     add("glossary", sid, field, f"용어집과 다른 표기입니다: {variant}", preferred)
 
     for term_set in ruleset["term_sets"]:

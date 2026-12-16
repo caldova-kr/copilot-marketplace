@@ -43,7 +43,8 @@ def _color_hex(value):
     if tag == "scrgbClr":
         def encode(linear):
             return 12.92 * linear if linear <= 0.0031308 else 1.055 * linear ** (1 / 2.4) - 0.055
-        return "".join(f"{round(encode(int(value.get(key)) / 100000) * 255):02X}" for key in "rgb")
+        # Extended-gamut channels may fall outside 0~100%; clamp them to the 8-bit range.
+        return "".join(f"{round(min(max(encode(int(value.get(key)) / 100000), 0), 1) * 255):02X}" for key in "rgb")
     if tag == "hslClr":
         red, green, blue = colorsys.hls_to_rgb(int(value.get("hue")) / 21600000, int(value.get("lum")) / 100000,
                                                int(value.get("sat")) / 100000)

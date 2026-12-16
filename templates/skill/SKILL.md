@@ -5,6 +5,8 @@ description: Describes in third person what this skill does in one sentence. Use
 
 # 스킬 제목
 
+frontmatter의 `name`·`description`, 이 제목, 아래 예시를 실제 작업에 맞게 모두 바꾼다.
+
 이 스킬이 해결하는 문제를 한두 문장으로 적는다. 에이전트가 이미 아는 일반 지식은 빼고, 이 작업에서만 필요한 판단 기준과 그 이유를 쓴다.
 
 ## 작업 순서

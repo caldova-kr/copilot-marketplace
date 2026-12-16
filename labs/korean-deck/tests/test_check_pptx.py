@@ -80,6 +80,31 @@ class PptxCheckTest(DeckCase):
             props = paragraph._p.get_or_add_pPr()
             props.append(props.makeelement(qn("a:defRPr"), {"sz": "4400"}))
 
+        def darken_with_offset(prs):
+            fill = shape(prs.slides[3], "crd:_card.0")._element.spPr.find(qn("a:solidFill"))
+            color = next(iter(fill))
+            for child in list(color):
+                color.remove(child)
+            color.append(color.makeelement(qn("a:lumMod"), {"val": "50000"}))
+            color.append(color.makeelement(qn("a:lumOff"), {"val": "0"}))
+
+        def cell_list_style(prs):
+            frame = shape(prs.slides[7], "tbl:table").table.cell(1, 1).text_frame
+            for run in frame.paragraphs[0].runs:
+                run.font.size = None
+                for child in run._r.rPr.findall(qn("a:latin")):
+                    run._r.rPr.remove(child)
+            body = frame._txBody
+            styles = body.find(qn("a:lstStyle"))
+            if styles is None:
+                styles = body.makeelement(qn("a:lstStyle"), {})
+                body.insert(1, styles)
+            level = styles.makeelement(qn("a:lvl1pPr"), {})
+            default = level.makeelement(qn("a:defRPr"), {"sz": "1250"})
+            default.append(default.makeelement(qn("a:latin"), {"typeface": "Comic Sans MS"}))
+            level.append(default)
+            styles.append(level)
+
         def overlap(prs):
             shape(prs.slides[2], "pts:items.1").top = shape(prs.slides[2], "pts:items.0.term").top
 
@@ -149,7 +174,8 @@ class PptxCheckTest(DeckCase):
                  (inherited_run_style, "warn", "size-contract"), (inherited_run_style, "warn", "font-contract"),
                  (shrink_to_fit, "warn", "autofit"), (hue_shift, "warn", "fill-contract"),
                  (grow_rotated, "error", "off-slide"), (shrink_cell, "warn", "autofit"),
-                 (big_cell_default, "error", "text-overflow")]
+                 (big_cell_default, "error", "text-overflow"), (darken_with_offset, "warn", "fill-contract"),
+                 (cell_list_style, "warn", "size-contract"), (cell_list_style, "warn", "font-contract")]
         self.assertEqual([f for f in check_pptx.check(out, deck) if f.level == "error"], [])
         for change, level, rule in cases:
             with self.subTest(change.__name__):
@@ -199,15 +225,37 @@ class PptxCheckTest(DeckCase):
         prs.save(str(path))
         self.assertNotIn("text-overflow", {f.rule for f in check_pptx.check(path, None)})
 
+    def test_placeholder_font_from_master_style(self):
+        template = Presentation()
+        template.slide_width, template.slide_height = Inches(13.333), Inches(7.5)
+        template.save(str(self.dir / "base.pptx"))
+        path = self.write(all_kinds_deck(self.dir, template="base.pptx"))
+        deck = model.load_deck(path)
+        out = self.dir / "out.pptx"
+        build.build(deck, path, out)
+        prs = Presentation(str(out))
+        title = shape(prs.slides[2], "pts:title")
+        self.assertTrue(title.is_placeholder)
+        for run in title.text_frame.paragraphs[0].runs:
+            for child in run._r.rPr.findall(qn("a:latin")):
+                run._r.rPr.remove(child)
+        master = prs.slide_master._element.find(qn("p:txStyles")).find(qn("p:titleStyle"))
+        latin = master.find(qn("a:lvl1pPr")).find(qn("a:defRPr")).find(qn("a:latin"))
+        latin.set("typeface", "Comic Sans MS")
+        edited = self.dir / "마스터 글꼴.pptx"
+        prs.save(str(edited))
+        self.assertIn(("warn", "font-contract", "pts"),
+                      {(f.level, f.rule, f.slide_id) for f in check_pptx.check(edited, deck)})
+
     def test_wrapped_url_tail_is_not_an_orphan(self):
         prs = Presentation()
         slide = prs.slides.add_slide(prs.slide_layouts[6])
         width, size = Inches(4), Pt(11)
         available = width - Inches(0.2)
         # Pick a URL and a sentence whose last wrapped line keeps only one or two characters.
-        url = next(f"learn.microsoft.com/azure/{'a' * n}" for n in range(1, 200)
-                   if len(check_pptx.wrap(f"learn.microsoft.com/azure/{'a' * n}", size, available)) > 1
-                   and len(check_pptx.wrap(f"learn.microsoft.com/azure/{'a' * n}", size, available)[-1]) == 1)
+        url = next(f"HTTPS://EXAMPLE.COM.{'A' * n}" for n in range(1, 200)
+                   if len(check_pptx.wrap(f"HTTPS://EXAMPLE.COM.{'A' * n}", size, available)) > 1
+                   and len(check_pptx.wrap(f"HTTPS://EXAMPLE.COM.{'A' * n}", size, available)[-1]) == 1)
         prose = next("가" * n for n in range(1, 200)
                      if len(check_pptx.wrap("가" * n, size, available)) > 1 and len(check_pptx.wrap("가" * n, size, available)[-1]) == 1)
         for name, text in (("링크", url), ("문장", prose)):

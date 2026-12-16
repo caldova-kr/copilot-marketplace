@@ -28,6 +28,11 @@ class SourceCheckTest(DeckCase):
         self.assertNotIn(("warn", "title-abstract", "s02"), abstract)
         named = self.findings(base_deck(points("s01", "Kafka와 Event Hubs의 동작 차이")))
         self.assertNotIn(("warn", "title-abstract", "s01"), named)
+        aspects = self.findings(base_deck(points("s01", "성능·비용 관점의 차이")))
+        self.assertIn(("warn", "title-abstract", "s01"), aspects)
+        glossary = [{"preferred": "인공지능", "variants": ["AI"]}]
+        raid = self.findings(base_deck(points("s01", "RAID 구성"), points("s02", "AI 기능"), glossary=glossary))
+        self.assertEqual({sid for _, rule, sid in raid if rule == "glossary"}, {"s02"})
         english = self.findings(base_deck(points("s01", "배포 일정", notes="Deployment is scheduled tomorrow. 한"),
                                           points("s02", "설정", notes="metadata.max.age.ms를 180000으로 설정합니다.")))
         self.assertIn(("warn", "notes-korean", "s01"), english)
@@ -38,7 +43,7 @@ class SourceCheckTest(DeckCase):
         self.assertNotIn("markdown", {rule for _, rule, _ in names})
         negated = self.findings(base_deck(points("s01", "비공식 기준", ["unofficial reference 목록"])))
         self.assertNotIn("meta-official", {rule for _, rule, _ in negated})
-        for case in (found, audience, predicates, abstract, named, english, blank, names, negated):
+        for case in (found, audience, predicates, abstract, named, aspects, raid, english, blank, names, negated):
             self.assertEqual({f for f in case if f[0] == "error"}, set())
 
     def test_broken_images_unknown_sources_and_internal_material_are_errors(self):

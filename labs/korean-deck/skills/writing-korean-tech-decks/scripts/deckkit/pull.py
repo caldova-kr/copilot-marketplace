@@ -28,9 +28,9 @@ def _norm_field(field: str, text: str) -> str:
     return _norm(text)
 
 
-def _shape_text(shape) -> str:
+def _shape_text(shape, field="") -> str:
     if shape.has_text_frame:
-        return _norm(shape.text_frame.text)
+        return _norm_field(field, shape.text_frame.text)
     if getattr(shape, "has_table", False) and shape.has_table:
         rows = ["\t".join(cell.text_frame.text for cell in row.cells) for row in shape.table.rows]
         return _norm("\n".join(rows))
@@ -65,8 +65,10 @@ def diff(pptx_path: Path, deck: dict) -> list:
         sid = _slide_id(slide, specs)
         if sid in positions or sid is None:
             text = "\n".join(filter(None, (_shape_text(shape) for shape in all_shapes(slide.shapes))))
-            changes.append(Change(f"slide{number}", "", "", f"[{sid} 복제] {text}" if sid else text, "added"))
             notes = _norm(slide.notes_slide.notes_text_frame.text) if slide.has_notes_slide else ""
+            if not text and not notes and sid is None:
+                continue  # an empty new slide has nothing to copy back
+            changes.append(Change(f"slide{number}", "", "", f"[{sid} 복제] {text}" if sid else text, "added"))
             if notes:
                 changes.append(Change(f"slide{number}", "notes", "", notes, "added"))
             continue
@@ -95,12 +97,13 @@ def diff(pptx_path: Path, deck: dict) -> list:
         seen = set()
         for shape in all_shapes(slide.shapes):
             parts = split_name(shape.name)
-            foreign = parts and parts[0] != sid and not parts[1].startswith("_")
+            # Generated shapes (owner "_references" and the like) and decorations carry no source text.
+            foreign = parts and parts[0] != sid and not parts[0].startswith("_") and not parts[1].startswith("_")
             # A copy of a managed shape adds text; the first one keeps the field.
             duplicate = parts and parts[0] == sid and not parts[1].startswith("_") and shape.name in seen
             seen.add(shape.name)
             if not parts or foreign or duplicate:
-                text = _shape_text(shape)
+                text = _shape_text(shape, parts[1] if parts else "")
                 if text:
                     changes.append(Change(sid, shape.name, "", text, "added"))
 
