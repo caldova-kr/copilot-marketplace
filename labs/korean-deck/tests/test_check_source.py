@@ -25,6 +25,8 @@ class SourceCheckTest(DeckCase):
         abstract = self.findings(base_deck(points("s01", "Kafka 프로토콜 차이"), points("s02", "Kafka와 Event Hubs 동작 비교")))
         self.assertIn(("warn", "title-abstract", "s01"), abstract)
         self.assertNotIn(("warn", "title-abstract", "s02"), abstract)
+        blank = self.findings(base_deck(points("s01", "주요 기능", notes="   ")))
+        self.assertIn(("warn", "notes-missing", "s01"), blank)
         names = self.findings(base_deck(points("s01", "오프셋 저장", ["__consumer_offsets 토픽"])))
         self.assertNotIn("markdown", {rule for _, rule, _ in names})
         negated = self.findings(base_deck(points("s01", "비공식 기준", ["unofficial reference 목록"])))

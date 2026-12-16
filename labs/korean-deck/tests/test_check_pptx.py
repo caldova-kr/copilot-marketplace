@@ -67,6 +67,14 @@ class PptxCheckTest(DeckCase):
             group = slide.shapes.add_group_shape([item for item in slide.shapes if item.name.startswith("crd:")])
             group.width, group.height = int(group.width / 2), int(group.height / 2)
 
+        def grow_in_scaled_group(prs):
+            slide = prs.slides[2]
+            box = shape(slide, "pts:items.0.text")
+            box.text_frame.auto_size = MSO_AUTO_SIZE.SHAPE_TO_FIT_TEXT
+            box.text_frame.paragraphs[0].runs[0].text = "KEDA 기반 " * 30
+            group = slide.shapes.add_group_shape([box])
+            group.width, group.height = group.width * 2, group.height * 2
+
         def theme_fill(prs):
             from pptx.enum.dml import MSO_THEME_COLOR
             card = shape(prs.slides[3], "crd:_card.0")
@@ -87,7 +95,8 @@ class PptxCheckTest(DeckCase):
                  (tall_cell, "error", "text-overflow"),
                  (stretch_image, "error", "image-distorted"), (overlap, "error", "overlap"),
                  (refont, "warn", "font-contract"), (resize, "warn", "size-contract"),
-                 (recolor, "warn", "color-contract"), (grow_into_next, "error", "overlap")]
+                 (recolor, "warn", "color-contract"), (grow_into_next, "error", "overlap"),
+                 (grow_in_scaled_group, "error", "overlap")]
         self.assertEqual([f for f in check_pptx.check(out, deck) if f.level == "error"], [])
         for change, level, rule in cases:
             with self.subTest(change.__name__):
@@ -120,6 +129,22 @@ class PptxCheckTest(DeckCase):
         found = {(f.rule, f.slide_id) for f in check_pptx.check(path, None) if f.level == "error"}
         self.assertIn(("text-overflow", "slide1"), found)
         self.assertNotIn(("text-overflow", "slide2"), found)
+
+    def test_mixed_sizes_measured_per_line(self):
+        prs = Presentation()
+        slide = prs.slides.add_slide(prs.slide_layouts[6])
+        box = slide.shapes.add_textbox(Inches(1), Inches(1), Inches(6), Inches(2.6))
+        box.text_frame.auto_size, box.text_frame.word_wrap = MSO_AUTO_SIZE.NONE, True
+        paragraph = box.text_frame.paragraphs[0]
+        title = paragraph.add_run()
+        title.text, title.font.size = "제목", Pt(28)
+        for number in range(10):
+            paragraph.add_line_break()
+            line = paragraph.add_run()
+            line.text, line.font.size = f"짧은 줄 {number}", Pt(11)
+        path = self.dir / "혼합.pptx"
+        prs.save(str(path))
+        self.assertNotIn("text-overflow", {f.rule for f in check_pptx.check(path, None)})
 
     def test_leftover_placeholders_in_any_deck(self):
         prs = Presentation()

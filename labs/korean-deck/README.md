@@ -23,6 +23,10 @@ copilot plugin install lab-korean-deck@caldova
 | `session` | 상단 러닝 헤더·하단 남색 띠, 남색 상단 바 카드, 남색 표지 | 기술 세션·워크숍 |
 | `report` | 촘촘한 글자 크기, 상단 섹션 태그 | 테스트 결과·운영 보고서 |
 
+![프리셋별 표지·카드·비교 슬라이드(위에서부터 fluent, architecture, executive, session, report)](docs/presets.png)
+
+예시 원고(`deck.py new`)를 프리셋만 바꿔 만든 결과입니다. 템플릿 레이아웃을 그대로 쓰려면 원고 `layouts`에 종류별 레이아웃 이름을 적습니다(예: `compare: Two Content`, `image: Picture with Caption`).
+
 회사나 Microsoft 공식 템플릿을 쓰려면 각자 PC의 파일 경로를 원고 `template`에 지정합니다. 공식 템플릿 파일은 이 저장소에 넣지 않습니다.
 
 함께 쓰면 좋은 플러그인: Microsoft Learn 공식 자료와 이미지를 찾을 때 `copilot plugin install microsoftdocs/mcp`.

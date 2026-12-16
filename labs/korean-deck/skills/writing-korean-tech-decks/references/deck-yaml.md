@@ -16,6 +16,7 @@
 | `preset` | | 디자인 프리셋: `fluent`(기본), `architecture`, `executive`, `report`, `session`. 정의는 [styles](../assets/styles/) |
 | `template` | | 회사·Microsoft `.pptx` 템플릿 경로. 원고 기준 상대 경로. 공식 템플릿 파일은 저장소에 넣지 않는다 |
 | `style` | | 추가 표현 규칙 파일 목록. 팀 공통 규칙에 사용 |
+| `layouts` | | `template`과 함께 쓴다. 종류별 템플릿 레이아웃 이름(`compare: Two Content`, `image: Picture with Caption`, `cover: Title Slide`). `compare`는 내용 자리표시자 2개를 열로, `image`는 그림 자리표시자를 이미지 영역으로 쓴다. 없는 이름이면 있는 레이아웃 목록과 함께 오류가 난다. 지정하지 않은 종류는 자동 배치 |
 | `theme` | | 프리셋 값을 덮어쓴다. `template`을 쓰면 글꼴과 색(글자·보조·강조·배경)은 템플릿 테마에서 가져오고, `theme`이 다시 덮어쓴다. `font`(1개), `sizes`(`title`·`body`·`caption`), `colors`(`text`·`muted`·`accent`), `background`(배경색, 3색에 포함하지 않음) |
 | `sources` | | 출처 id별 `title`, `url`. 오픈소스 이미지는 `license`도 적음 |
 | `glossary` | | `preferred`와 `variants`로 선호 표기 지정 |

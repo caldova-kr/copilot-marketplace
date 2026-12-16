@@ -1,3 +1,4 @@
+import colorsys
 import re
 from pathlib import Path
 
@@ -32,6 +33,24 @@ def template_font(prs):
     return None
 
 
+def _color_hex(value):
+    """RGB hex of a DrawingML color choice used in theme color slots."""
+    tag = value.tag.split("}")[1]
+    if tag == "srgbClr":
+        return value.get("val")
+    if tag == "sysClr":
+        return value.get("lastClr")
+    if tag == "scrgbClr":
+        def encode(linear):
+            return 12.92 * linear if linear <= 0.0031308 else 1.055 * linear ** (1 / 2.4) - 0.055
+        return "".join(f"{round(encode(int(value.get(key)) / 100000) * 255):02X}" for key in "rgb")
+    if tag == "hslClr":
+        red, green, blue = colorsys.hls_to_rgb(int(value.get("hue")) / 21600000, int(value.get("lum")) / 100000,
+                                               int(value.get("sat")) / 100000)
+        return "".join(f"{round(channel * 255):02X}" for channel in (red, green, blue))
+    raise DeckError(f"템플릿 테마 색 형식({tag})을 읽을 수 없습니다. theme.colors와 theme.background로 지정하세요.")
+
+
 def template_colors(prs):
     """Text, muted, accent and background from the template theme, following the master color map."""
     master = prs.slide_masters[0]
@@ -45,7 +64,7 @@ def template_colors(prs):
         value = next(iter(node), None) if node is not None else None
         if value is None:
             return None
-        found = value.get("val") if value.tag == f"{A}srgbClr" else value.get("lastClr")
+        found = _color_hex(value)
         return found.upper() if found and HEX.match(found) else None
 
     colors = {"text": slot("tx1"), "muted": slot("tx2"), "accent": slot("accent1"), "background": slot("bg1")}

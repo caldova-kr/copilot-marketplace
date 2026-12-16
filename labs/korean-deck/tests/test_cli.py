@@ -50,6 +50,16 @@ class CliTest(DeckCase):
         self.assertEqual(code, 2)
         self.assertFalse(outside.exists())
 
+    def test_new_leaves_no_partial_file_on_failure(self):
+        from unittest import mock
+        sys.path.insert(0, str(SCRIPTS))
+        import deck as cli
+        folder = self.dir / "실패 폴더"
+        with mock.patch.object(cli, "EXAMPLE", self.dir / "없는 예시.yaml"), self.assertRaises(OSError):
+            cli.main(["new", str(folder)])
+        self.assertFalse((folder / "deck.yaml").exists())
+        self.assertEqual(self.run_cli("new", folder)[0], 0)
+
     def test_korean_output_on_legacy_console_and_exit_codes(self):
         deck = self.write(base_deck(points("s01", "왜 Container Apps인가?")))
         code, out, err = self.run_cli("check", deck, encoding="cp1252")

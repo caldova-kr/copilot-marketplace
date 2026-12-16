@@ -121,6 +121,12 @@ class Painter:
         self.blank = _layout(prs, "blank")
         self.cover_layout = _layout(prs, "cover") if templated else self.blank
         self.title_layout = _layout(prs, "title") if templated else self.blank
+        named = {layout.name: layout for layout in prs.slide_layouts}
+        self.mapped = {}
+        for kind, name in deck.get("layouts", {}).items():
+            if name not in named:
+                raise DeckError(f"layouts.{kind}: 템플릿에 '{name}' 레이아웃이 없습니다. 있는 레이아웃: {', '.join(named)}")
+            self.mapped[kind] = named[name]
         self.dark = False
 
     # -- text primitives -------------------------------------------------
@@ -401,9 +407,10 @@ class Painter:
         # Templates keep their own cover and divider backgrounds (e.g. stock photos) and theme text colors.
         dark = not self.templated and ((kind == "cover" and self.theme["layout"]["cover"] == "dark") or (
             kind == "section" and self.theme["layout"]["dividers"] == "dark"))
-        slide = self.new_slide(self.cover_layout if kind == "cover" else self.title_layout,
+        slide = self.new_slide(self.mapped.get(kind) or (self.cover_layout if kind == "cover" else self.title_layout),
                                self.theme["colors"]["text"] if dark else None)
         self.dark = dark
+        slide._element.cSld.set("name", spec["id"])
         getattr(self, f"kind_{kind}")(slide, spec)
         if kind != "cover":
             self.page_number(slide, spec["id"])
@@ -536,10 +543,26 @@ class Painter:
                 self.items_column(slide, sid, f"cards.{index}.items.", card["items"],
                                   (x + pad, y, inner, top + card_height - pad - y))
 
+    def placeholder_boxes(self, slide, kinds):
+        """Boxes of a mapped layout's content placeholders, left to right; empty for automatic layouts."""
+        found = [ph for ph in slide.placeholders if ph.placeholder_format.type in kinds]
+        return sorted(((ph.left, ph.top, ph.width, ph.height) for ph in found), key=lambda box: box[0])
+
     def kind_compare(self, slide, spec):
         sid = spec["id"]
         left, top, width, height = self.header(slide, spec)
         column_width = Emu(int((width - GAP) / 2))
+        boxes = self.placeholder_boxes(slide, (PP_PLACEHOLDER.OBJECT, PP_PLACEHOLDER.BODY)) if "compare" in self.mapped else []
+        if len(boxes) >= 2:
+            # Use the template's two content areas for the columns.
+            for index, column in enumerate(spec["columns"]):
+                x, y, w, h = boxes[index]
+                self.rect(slide, f"{sid}:_band.{index}", (x, y, w, Inches(0.06)), "accent")
+                self.text(slide, f"{sid}:columns.{index}.title", (x, y + Inches(0.15), w, Inches(0.55)),
+                          column["title"], size="body", bold=True)
+                self.items_column(slide, sid, f"columns.{index}.items.", column["items"],
+                                  (x, y + Inches(0.85), w, h - Inches(0.85)))
+            return
         if self.grid:
             head, pad = Inches(0.6), Inches(0.2)
             for index, column in enumerate(spec["columns"]):
@@ -619,6 +642,22 @@ class Painter:
     def kind_image(self, slide, spec):
         sid = spec["id"]
         caption_height = Inches(0.4) if spec.get("caption") else 0
+        frames = self.placeholder_boxes(slide, (PP_PLACEHOLDER.PICTURE,)) if "image" in self.mapped else []
+        if frames:
+            # Fit images inside the template's picture placeholder; the caption goes in its caption area.
+            self.header(slide, spec)
+            left, top, width, height = frames[0]
+            if isinstance(spec["image"], list):
+                half = Emu(int((width - GAP) / 2))
+                for index, relative in enumerate(spec["image"]):
+                    self.picture(slide, f"{sid}:image.{index}", relative, (left + (half + GAP) * index, top, half, height))
+            else:
+                self.picture(slide, f"{sid}:image", spec["image"], (left, top, width, height))
+            captions = self.placeholder_boxes(slide, (PP_PLACEHOLDER.BODY,))
+            if spec.get("caption"):
+                box = captions[0] if captions else (left, top + height + Inches(0.05), width, Inches(0.35))
+                self.text(slide, f"{sid}:caption", box, spec["caption"], size="caption", color="muted")
+            return
         if isinstance(spec["image"], list):
             left, top, width, height = self.header(slide, spec)
             half = Emu(int((width - GAP) / 2))

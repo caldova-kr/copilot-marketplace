@@ -6,6 +6,7 @@ from lxml import etree
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.shapes import PP_PLACEHOLDER
+from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 from pptx.oxml.ns import qn
 from pptx.util import Inches
 
@@ -148,6 +149,47 @@ class BuildTest(DeckCase):
         pages = [slide for slide in prs.slides if any(item.name.startswith("_references:") for item in slide.shapes)]
         self.assertEqual(len(pages), 1)
         self.assert_clean(deck, out)
+
+    def test_layout_map_uses_template_placeholders(self):
+        template = Presentation()
+        template.slide_width, template.slide_height = Inches(13.333), Inches(7.5)
+        template.save(str(self.dir / "base.pptx"))
+        deck = all_kinds_deck(self.dir, template="base.pptx",
+                              layouts={"compare": "Two Content", "image": "Picture with Caption"})
+        deck, prs, out = self.build(deck)
+        compare = next(slide for slide in prs.slides if slide.slide_layout.name == "Two Content")
+        layout_boxes = sorted(ph.left for ph in compare.slide_layout.placeholders
+                              if ph.placeholder_format.type == PP_PLACEHOLDER.OBJECT)
+        titles = sorted(item.left for item in compare.shapes if item.name.startswith("cmp:columns.") and item.name.endswith(".title"))
+        self.assertEqual(titles, layout_boxes)
+        image = next(slide for slide in prs.slides if slide.slide_layout.name == "Picture with Caption")
+        frame = next(ph for ph in image.slide_layout.placeholders if ph.placeholder_format.type == PP_PLACEHOLDER.PICTURE)
+        picture = next(item for item in image.shapes if item.name == "img:image")
+        self.assertGreaterEqual(picture.left, frame.left)
+        self.assertLessEqual(picture.left + picture.width, frame.left + frame.width + 1)
+        self.assert_clean(deck, out)
+        with self.assertRaisesRegex(model.DeckError, "Two Column"):
+            self.build(all_kinds_deck(self.dir, template="base.pptx", layouts={"compare": "Two Column"}))
+
+    def test_short_references_in_one_column_stay_clean(self):
+        sources = {f"s{n}": {"title": f"문서 {n}", "url": f"https://learn.microsoft.com/azure/page-{n}"} for n in range(9)}
+        deck = all_kinds_deck(self.dir, sources={**all_kinds_deck(self.dir)["sources"], **sources})
+        deck["slides"][2]["sources"] = list(sources)
+        deck, prs, out = self.build(deck)
+        self.assert_clean(deck, out)
+
+    def test_template_theme_colors_in_other_notations(self):
+        template = Presentation()
+        template.slide_width, template.slide_height = Inches(13.333), Inches(7.5)
+        theme_part = template.slide_master.part.part_related_by(RT.THEME)
+        xml = theme_part.blob.decode("utf-8")
+        start = xml.index("<a:accent1>")
+        end = xml.index("</a:accent1>") + len("</a:accent1>")
+        xml = xml[:start] + '<a:accent1><a:scrgbClr r="0" g="21586" b="100000"/></a:accent1>' + xml[end:]
+        theme_part._blob = xml.encode("utf-8")
+        template.save(str(self.dir / "scrgb.pptx"))
+        reloaded = Presentation(str(self.dir / "scrgb.pptx"))
+        self.assertEqual(theme.template_colors(reloaded)["accent"], "0080FF")
 
     def test_dark_template_text_stays_readable(self):
         template = Presentation()

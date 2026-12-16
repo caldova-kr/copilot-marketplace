@@ -90,11 +90,15 @@ def _walk(shapes, mapping=_identity):
 
             yield from _walk(shape.shapes, child)
             continue
-        corners = [place(x, y) for x, y in ((left, top), (left + width, top), (left, top + height),
-                                            (left + width, top + height))]
-        xs, ys = [x for x, _ in corners], [y for _, y in corners]
+        def bounds(local_height, left=left, top=top, width=width, place=place):
+            """Slide-space bounding box of the shape at a given local height (auto-fit boxes grow)."""
+            corners = [place(x, y) for x, y in ((left, top), (left + width, top), (left, top + local_height),
+                                                (left + width, top + local_height))]
+            xs, ys = [x for x, _ in corners], [y for _, y in corners]
+            return min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)
+
         # Text is measured in the shape's own coordinates: a scaled group scales its text along with the box.
-        yield shape, (min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)), (width, height)
+        yield shape, bounds(height), (width, height), bounds
 
 
 def _scheme(prs) -> dict:
@@ -167,7 +171,7 @@ def check(pptx_path: Path, deck=None) -> list:
 
     for number, slide in enumerate(prs.slides, start=1):
         placed = []
-        for shape, box, (width, height) in _walk(slide.shapes):
+        for shape, box, (width, height), bounds in _walk(slide.shapes):
             parts = split_name(shape.name)
             slide_id, field = parts if parts else (f"slide{number}", shape.name)
             left, top = box[0], box[1]
@@ -216,13 +220,16 @@ def check(pptx_path: Path, deck=None) -> list:
                     add("warn", "autofit", slide_id, field, "자동 글자 축소가 켜져 있어 크기 규칙이 흐트러집니다.", "상자를 키우거나 문구 줄이기")
             if has_text and shape.has_text_frame:
                 frame = shape.text_frame
-                overflow, needed = _overflows(frame, width, height, prs.slide_height - top,
+                grows = frame.auto_size == MSO_AUTO_SIZE.SHAPE_TO_FIT_TEXT
+                overflow, needed = _overflows(frame, width, height, float("inf"),
                                               lambda paragraph: _inherited_size(shape, paragraph) or body_size,
                                               add, slide_id, field)
+                if grows and needed > height:
+                    # The box grows to fit; map the grown local box to slide space for bounds and overlap.
+                    box = bounds(needed)
+                    overflow = box[1] + box[3] > prs.slide_height + TOLERANCE
                 if overflow:
                     add("error", "text-overflow", slide_id, field, "텍스트가 상자 높이를 넘칠 가능성이 높습니다.", "문구 줄이기 또는 슬라이드 나누기")
-                if frame.auto_size == MSO_AUTO_SIZE.SHAPE_TO_FIT_TEXT and needed > box[3]:
-                    box = (box[0], box[1], box[2], needed)  # the box grows to fit, so check overlap at that size
                 placed.append((slide_id, field, box, shape.name))
             if has_text and getattr(shape, "has_table", False) and shape.has_table:
                 placed.append((slide_id, field, box, shape.name))
@@ -288,26 +295,47 @@ def _inherited_size(shape, paragraph):
     return None
 
 
+def _segments(paragraph, default_size):
+    """Split a paragraph at line breaks into (text, size), sizing each line by its own runs."""
+    segments, text, sizes, unsized = [], "", [], False
+    for child in paragraph._p:
+        tag = child.tag.split("}")[1]
+        if tag == "br":
+            segments.append((text, sizes, unsized))
+            text, sizes, unsized = "", [], False
+        elif tag in ("r", "fld"):
+            node = child.find(qn("a:t"))
+            text += (node.text or "") if node is not None else ""
+            props = child.find(qn("a:rPr"))
+            if props is not None and props.get("sz"):
+                sizes.append(Pt(int(props.get("sz")) / 100))
+            else:
+                unsized = True  # runs without their own size use the inherited size
+    segments.append((text, sizes, unsized))
+    fallback = default_size(paragraph)
+    return [(line, max(line_sizes + ([fallback] if missing or not line_sizes else [])))
+            for line, line_sizes, missing in segments]
+
+
 def _overflows(frame, width, height, room, default_size, add, slide_id, field):
     """Estimate wrapped text height and return (overflows, needed height); reports wide lines and orphans too."""
     available = width - frame.margin_left - frame.margin_right
     needed = frame.margin_top + frame.margin_bottom
     for paragraph in frame.paragraphs:
-        # Field runs (slide numbers) are not in paragraph.runs, so read sizes from every rPr.
-        sizes = [Pt(int(rpr.get("sz")) / 100) for rpr in paragraph._p.iter(qn("a:rPr")) if rpr.get("sz")]
-        size = max(sizes) if sizes else default_size(paragraph)
-        text = paragraph.text
-        if frame.word_wrap is False:
-            lines = re.split(r"[\v\n]", text)
-            if any(_width(line, size) > available * 1.02 for line in lines):
-                add("error", "text-overflow", slide_id, field, "줄바꿈 없는 텍스트가 상자 폭을 넘습니다.", "줄을 나누거나 상자 넓히기")
-        else:
-            lines = wrap(text, size, available)
-            last = lines[-1].replace(" ", "")
-            if len(lines) > 1 and 0 < len(last) <= 2:
-                add("warn", "orphan-line", slide_id, field, f"마지막 줄에 '{last}'만 남습니다.", "문구를 줄이거나 상자 폭 조정")
         spacing = paragraph.line_spacing
-        line_height = spacing if isinstance(spacing, Length) else size * LINE_SPACING * (spacing or 1.0)
-        needed += len(lines) * line_height + (paragraph.space_before or 0) + (paragraph.space_after or 0)
+        for text, size in _segments(paragraph, default_size):
+            if frame.word_wrap is False:
+                lines = re.split(r"[\v\n]", text)
+                if any(_width(line, size) > available * 1.02 for line in lines):
+                    add("error", "text-overflow", slide_id, field, "줄바꿈 없는 텍스트가 상자 폭을 넘습니다.", "줄을 나누거나 상자 넓히기")
+            else:
+                lines = wrap(text, size, available)
+                last = lines[-1].replace(" ", "")
+                if len(lines) > 1 and 0 < len(last) <= 2:
+                    add("warn", "orphan-line", slide_id, field, f"마지막 줄에 '{last}'만 남습니다.", "문구를 줄이거나 상자 폭 조정")
+            # LINE_SPACING is PowerPoint's single-spacing line height, so a multiple of 1.0 means 1.2x the font size.
+            line_height = spacing if isinstance(spacing, Length) else size * LINE_SPACING * (spacing or 1.0)
+            needed += len(lines) * line_height
+        needed += (paragraph.space_before or 0) + (paragraph.space_after or 0)
     limit = room if frame.auto_size == MSO_AUTO_SIZE.SHAPE_TO_FIT_TEXT else height
     return needed > limit * 1.08, needed

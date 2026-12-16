@@ -33,16 +33,32 @@ def load(path):
 def cmd_new(args) -> int:
     folder = Path(args.folder)
     target = folder / "deck.yaml"
+    data = EXAMPLE.read_bytes()
     (folder / "assets").mkdir(parents=True, exist_ok=True)
-    # Create the file atomically and never through a symlink, so an existing or linked deck.yaml is left alone.
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    # Write a complete temp file, then publish it without replacing anything: link (or rename on Windows)
+    # fails when deck.yaml exists, even as a dangling symlink, so a crash never leaves a partial deck.yaml.
+    handle, temp = tempfile.mkstemp(dir=folder, prefix=".deck-", suffix=".yaml")
     try:
-        handle = os.open(target, flags, 0o644)
-    except FileExistsError:
-        print(f"{target}: 이미 있어 덮어쓰지 않습니다.", file=sys.stderr)
-        return 2
-    with os.fdopen(handle, "wb") as out:
-        out.write(EXAMPLE.read_bytes())
+        with os.fdopen(handle, "wb") as out:
+            out.write(data)
+            out.flush()
+            os.fsync(out.fileno())
+        try:
+            os.link(temp, target)
+        except FileExistsError:
+            print(f"{target}: 이미 있어 덮어쓰지 않습니다.", file=sys.stderr)
+            return 2
+        except OSError:
+            if os.name != "nt":
+                raise
+            try:
+                os.rename(temp, target)
+            except FileExistsError:
+                print(f"{target}: 이미 있어 덮어쓰지 않습니다.", file=sys.stderr)
+                return 2
+    finally:
+        if os.path.exists(temp):
+            os.unlink(temp)
     print(f"예시 원고를 만들었습니다: {target}")
     return 0
 

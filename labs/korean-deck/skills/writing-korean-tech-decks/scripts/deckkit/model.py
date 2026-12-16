@@ -193,6 +193,14 @@ def load_deck(path: Path) -> dict:
         if value not in LANGUAGES:
             errors.append(f"language.{key}: ko 또는 en이어야 합니다.")
     deck["preset"] = _text(deck.get("preset", "fluent"), "preset", errors)
+    layouts = _given(deck, "layouts", {})
+    if not isinstance(layouts, dict) or any(kind not in SLIDE_KINDS or not isinstance(name, str)
+                                            for kind, name in layouts.items()):
+        errors.append(f"layouts: 슬라이드 종류({', '.join(SLIDE_KINDS)})별 템플릿 레이아웃 이름 매핑이 필요합니다.")
+        layouts = {}
+    elif layouts and not deck.get("template"):
+        errors.append("layouts: template과 함께 씁니다.")
+    deck["layouts"] = layouts
     deck["sharing"] = deck.get("sharing", "external")
     if deck["sharing"] not in ("internal", "external"):
         errors.append("sharing: internal(사내 전용) 또는 external(외부 공유)이어야 합니다.")

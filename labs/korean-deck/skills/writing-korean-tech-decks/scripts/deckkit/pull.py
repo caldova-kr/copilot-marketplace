@@ -38,6 +38,10 @@ def _shape_text(shape) -> str:
 
 
 def _slide_id(slide, known):
+    # The builder stamps each slide with its id; copied shapes from other slides can't change it.
+    stamped = slide._element.cSld.get("name")
+    if stamped in known:
+        return stamped
     names = [split_name(shape.name) for shape in all_shapes(slide.shapes)]
     counts = Counter(parts[0] for parts in names if parts and parts[0] in known)
     return counts.most_common(1)[0][0] if counts else None

@@ -60,7 +60,9 @@ class PullTest(DeckCase):
         slide = prs.slides[2]
         group = slide.shapes.add_group_shape([item for item in slide.shapes if item.name.startswith("pts:items")])
         group.name = "그룹 1"
-        table = prs.slides[3].shapes.add_table(1, 2, Inches(1), Inches(6), Inches(4), Inches(0.5)).table
+        added = prs.slides[3].shapes.add_table(1, 2, Inches(1), Inches(6), Inches(4), Inches(0.5))
+        added.name = "추가 표 1"
+        table = added.table
         table.cell(0, 0).text, table.cell(0, 1).text = "추가 표", "새 내용"
         shape(slide, "pts:_section").text_frame.paragraphs[0].runs[0].text = "소개"
         removed = shape(prs.slides[3], "crd:_section")
@@ -68,11 +70,26 @@ class PullTest(DeckCase):
         edited = self.dir / "그룹.pptx"
         prs.save(str(edited))
         changes = [(c.kind, c.slide_id, c.field, c.before, c.after) for c in pull.diff(edited, deck)]
-        table_name = next(field for kind, _, field, _, _ in changes if kind == "added")
         self.assertCountEqual(changes, [("changed", "pts", "section", "개요", "소개"),
                                         ("removed", "crd", "section", "개요", ""),
-                                        ("added", "crd", table_name, "", "추가 표\t새 내용")])
+                                        ("added", "crd", "추가 표 1", "", "추가 표\t새 내용")])
 
+
+    def test_copied_shapes_do_not_change_slide_identity(self):
+        path = self.write(all_kinds_deck(self.dir))
+        deck = model.load_deck(path)
+        out = self.dir / "out.pptx"
+        build.build(deck, path, out)
+        prs = Presentation(str(out))
+        target, source = prs.slides[2], prs.slides[3]
+        for item in list(source.shapes):
+            if item.name.startswith("crd:"):
+                target.shapes._spTree.append(copy.deepcopy(item._element))
+        edited = self.dir / "복사.pptx"
+        prs.save(str(edited))
+        kinds = {(c.kind, c.slide_id) for c in pull.diff(edited, deck)}
+        self.assertNotIn(("removed", "pts"), kinds)
+        self.assertTrue(all(sid == "pts" for kind, sid in kinds if kind == "added"))
 
     def test_code_indentation_edits_are_kept(self):
         path = self.write(all_kinds_deck(self.dir))
