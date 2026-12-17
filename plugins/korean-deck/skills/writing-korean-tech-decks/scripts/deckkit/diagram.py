@@ -102,6 +102,16 @@ def _items(raw_items, where, errors, ids):
             if item]
 
 
+def _integer(value):
+    return isinstance(value, int) and not isinstance(value, bool)  # YAML true is an int in Python
+
+
+def _listed(raw, key):
+    """Missing means empty; any other value is kept so the list check that follows reports it."""
+    value = raw.get(key)
+    return [] if value is None else value
+
+
 def _flag(raw, key, where, errors):
     """true/false only; a quoted "false" would otherwise read as true."""
     value = raw.get(key, False)
@@ -147,7 +157,7 @@ def _entry(raw, where, errors, ids):
         return group
     if isinstance(raw, dict) and "pool" in raw:
         nodes = raw.get("nodes", 3)
-        if not isinstance(nodes, int) or not 1 <= nodes <= 6:
+        if not _integer(nodes) or not 1 <= nodes <= 6:
             errors.append(f"{where}.nodes: 1~6 사이 정수여야 합니다.")
             nodes = 3
         return {"kind": "pool", "name": _texts(raw.get("pool"), f"{where}.pool", errors), "nodes": nodes,
@@ -204,7 +214,7 @@ def load(path: Path) -> dict:
             continue
         arch["icons"].append(folder if folder.is_absolute() else arch["base"] / folder)
 
-    raw_global = data.get("global") or []
+    raw_global = _listed(data, "global")
     if not isinstance(raw_global, list):
         errors.append("global: 항목 목록이 필요합니다.")
         raw_global = []
@@ -225,7 +235,7 @@ def load(path: Path) -> dict:
                   "location": _texts(raw.get("location"), f"{where}.location", errors),
                   "label": _texts(raw.get("label"), f"{where}.label", errors),
                   "tag": _texts(raw.get("tag"), f"{where}.tag", errors, required=False),
-                  "highlight": bool(raw.get("highlight"))}
+                  "highlight": _flag(raw, "highlight", where, errors)}
         if region["id"] in seen_regions:
             errors.append(f"{where}.id: 중복된 리전 id {region['id']}")
         seen_regions.add(region["id"])
@@ -256,13 +266,13 @@ def load(path: Path) -> dict:
                 errors.append(f"{where}: name, size, at, items 매핑이 필요합니다.")
                 continue
             subnet = {"kind": "subnet", "name": _texts(raw.get("name"), f"{where}.name", errors),
-                      "id": raw.get("id", raw.get("name")), "proposed": bool(raw.get("proposed")),
+                      "id": raw.get("id", raw.get("name")), "proposed": _flag(raw, "proposed", where, errors),
                       "width": raw.get("width", 1)}
-            if not isinstance(subnet["width"], (int, float)) or subnet["width"] <= 0:
+            if isinstance(subnet["width"], bool) or not isinstance(subnet["width"], (int, float)) or subnet["width"] <= 0:
                 errors.append(f"{where}.width: 0보다 큰 숫자여야 합니다.")
                 subnet["width"] = 1
             size, at = raw.get("size"), raw.get("at")
-            if not isinstance(size, int) or not 8 <= size <= 29 or not isinstance(at, int) or at < 0:
+            if not _integer(size) or not 8 <= size <= 29 or not _integer(at) or at < 0:
                 errors.append(f"{where}: size(접두사 길이, 예: 24)와 at(그 크기 블록의 순번, 0부터)이 필요합니다.")
                 size, at = 24, 0
             subnet["size"], subnet["at"] = size, at
@@ -300,7 +310,7 @@ def load(path: Path) -> dict:
             placed.append((subnet, cidr))
 
     groups = []
-    raw_groups = data.get("groups") or []
+    raw_groups = _listed(data, "groups")
     if not isinstance(raw_groups, list):
         errors.append("groups: 묶음 목록(줄마다 묶음 1개 이상)이 필요합니다.")
         raw_groups = []
@@ -318,7 +328,7 @@ def load(path: Path) -> dict:
                 items = []
             group = {"kind": "group", "style": "plain", "name": _texts(raw.get("name"), f"{where}.name", errors),
                      "id": raw.get("id"), "items": _items(items, where, errors, ids),
-                     "only": [] if raw.get("only") is None else raw.get("only"), "flows": raw.get("flows") or []}
+                     "only": [] if raw.get("only") is None else raw.get("only"), "flows": _listed(raw, "flows")}
             _register(group, where, errors, ids)
             if not isinstance(group["only"], list) or ("only" in raw and not group["only"]) or any(
                     not isinstance(key, str) or key not in seen_regions for key in group["only"]):
@@ -331,7 +341,7 @@ def load(path: Path) -> dict:
     arch["routes"], arch["links"] = [], []
     global_ids = {item["id"] for item in arch["global"] if item.get("id")}
     for key in ("routes", "links"):
-        raw_links = data.get(key) or []
+        raw_links = _listed(data, key)
         if not isinstance(raw_links, list):
             errors.append(f"{key}: from, to 매핑의 목록이 필요합니다.")
             raw_links = []

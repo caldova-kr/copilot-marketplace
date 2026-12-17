@@ -1,6 +1,8 @@
 import copy
 import unittest
 import zipfile
+from pathlib import Path
+from unittest import mock
 
 import yaml
 from pptx import Presentation
@@ -75,7 +77,10 @@ class DiagramTest(DeckCase):
             "첫 서브넷": {"routes": [{"from": "afd", "to": "api"}]},  # api sits in the second subnet of its row
             "영문 아이콘": {"global": [{"id": "afd", "icon": "저장소", "name": "Azure Front Door"}]},
             "true 또는 false": {"global": [{"id": "afd", "icon": "front-door", "name": "AFD", "public": "false"}]},
-            "홈 폴더": {"icons": ["~no-such-user-for-test/icons"]},
+            "global: 항목 목록": {"global": {}},
+            "highlight: true 또는 false": {"regions": [dict(ARCHITECTURE["regions"][0], highlight="false")]},
+            "size(접두사 길이": {"vnet": {"rows": [[dict(ARCHITECTURE["vnet"]["rows"][0][0], at=True)]]},
+                              "links": [], "routes": [{"from": "afd", "to": "agc"}]},
             "only": {"groups": [[{"name": "데이터", "only": False, "items": [{"icon": "storage", "name": "Storage"}]}]],
                      "links": [{"from": "agc", "to": "api"}]},
         }
@@ -83,6 +88,12 @@ class DiagramTest(DeckCase):
             with self.subTest(expected=expected), self.assertRaises(model.DeckError) as caught:
                 model.load_deck(self.deck({**copy.deepcopy(ARCHITECTURE), **change}))
             self.assertIn(expected, str(caught.exception))
+
+        # ~user that can't be resolved: Path.expanduser raises RuntimeError on macOS and Linux.
+        with mock.patch.object(Path, "expanduser", side_effect=RuntimeError("no home")), \
+                self.assertRaises(model.DeckError) as caught:
+            model.load_deck(self.deck({**copy.deepcopy(ARCHITECTURE), "icons": ["~someone/icons"]}))
+        self.assertIn("홈 폴더", str(caught.exception))
 
     def test_pull_reports_diagram_text_edited_in_powerpoint(self):
         path = self.deck(copy.deepcopy(ARCHITECTURE))
