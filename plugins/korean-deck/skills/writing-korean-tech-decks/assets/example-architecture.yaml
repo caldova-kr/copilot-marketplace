@@ -59,15 +59,14 @@ groups:                             # VNet 밖, 같은 RG 안. name이 없으면
       flows: [[evh, st], [st, dbx]]
     - id: mon
       name: Azure Monitor
-      only: [us, kr]
+      only: [us, eu]
       items:
         - {icon: log-analytics, name: Log Analytics}
-    - id: hub                       # 같은 자리, 유럽만 통합 모니터링(다른 리전이 여기로 모임)
+    - id: hub                       # 같은 자리, 한국만 통합 모니터링(다른 리전이 여기로 모임)
       name: 통합 모니터링
-      only: [eu]
+      only: [kr]
       items:
         - {icon: log-analytics, name: Log Analytics}
-        - {icon: managed-grafana, name: Grafana, proposed: true}
 
 routes:                             # global → 리전 항목. 리전마다 별도 경로(분산이 아니라 홈 리전 고정)
   - {from: afd, to: agc}

@@ -25,7 +25,7 @@ TA(Technical Architecture) 문서나 아키텍처 초안을 Azure 랜딩존 관�
 | 제안 | TA에 없지만 랜딩존으로 필요한 것(Firewall, Bastion, DNS 등)은 `proposed: true`로 파란 글자 |
 | 미확정 앱 동작 | 설정 동기화 주기처럼 확정되지 않은 동작은 인프라 구성도에 넣지 않는다 |
 
-결정이 필요한 항목은 그림에 넣지 말고 사용자에게 묻는다. 예: "북미를 먼저 오픈하면 EU의 글로벌 관리 영역도 함께 열어야 하나요?"
+결정이 필요한 항목은 그림에 넣지 말고 사용자에게 묻는다. 예: "북미를 먼저 오픈하면 한국의 통합 모니터링도 함께 열어야 하나요?"
 
 ## 원고 작성
 
@@ -89,7 +89,7 @@ TA(Technical Architecture) 문서나 아키텍처 초안을 Azure 랜딩존 관�
 - 아웃바운드는 [Learn 송신 제한](https://learn.microsoft.com/azure/aks/limit-egress-traffic)처럼 AKS 서브넷 `udr: true` → `AzureFirewallSubnet`으로 `outbound` 링크 → `egress`로 Internet. 방화벽 서브넷은 VNet 줄의 마지막에 둔다.
 - VNet 밖 PaaS는 Learn처럼 데이터·운영 같은 분류 상자 없이 한 줄로 둔다(`name` 없는 묶음). ACR도 이 줄에 둔다.
 - 거버넌스(Entra ID, Management Group, Policy, Defender) 띠는 아키텍처 보기에는 넣지 않는다.
-- 리전 전용 리소스(예: EU에만 있는 통합 모니터링)는 같은 자리 묶음을 `only`로 나눠 블록 모양을 리전마다 같게 둔다. 별도 구독이나 관리 영역으로 만들지 않는다.
+- 리전 전용 리소스(예: 한국에만 있는 통합 모니터링)는 같은 자리 묶음을 `only`로 나눠 블록 모양을 리전마다 같게 둔다. 별도 구독이나 관리 영역으로 만들지 않는다.
 - 모니터링은 모이는 방향으로 그린다: 리전마다 Azure Monitor 묶음에 VNet과 PaaS 줄에서 `telemetry` 링크, 통합 모니터링이 있으면 `collect`로 다른 리전에서 그곳으로.
 
 ## 공식 아이콘 준비
