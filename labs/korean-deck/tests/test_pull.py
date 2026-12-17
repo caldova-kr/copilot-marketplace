@@ -110,6 +110,20 @@ class PullTest(DeckCase):
         self.assertEqual([(c.kind, c.slide_id, c.field) for c in changes], [("added", f"slide{len(prs.slides)}", "")])
         self.assertIn("추가 메모", changes[0].after)
 
+    def test_roundtrip_reports_content_the_build_dropped(self):
+        path = self.write(all_kinds_deck(self.dir))
+        deck = model.load_deck(path)
+        out = self.dir / "out.pptx"
+        build.build(deck, path, out)
+        self.assertEqual(pull.roundtrip(out, deck), [])
+        prs = Presentation(str(out))
+        item = shape(prs.slides[2], "pts:items.0.text")
+        item._element.getparent().remove(item._element)
+        prs.slides[3].notes_slide.notes_text_frame.text = ""
+        prs.save(str(out))
+        self.assertEqual({(f.level, f.rule, f.slide_id, f.field) for f in pull.roundtrip(out, deck)},
+                         {("error", "content-missing", "pts", "items.0.text"), ("error", "content-missing", "crd", "notes")})
+
     def test_order_counts_known_slides_only(self):
         path = self.write(all_kinds_deck(self.dir))
         deck = model.load_deck(path)

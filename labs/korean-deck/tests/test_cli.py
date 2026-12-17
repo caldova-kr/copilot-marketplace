@@ -77,6 +77,7 @@ class CliTest(DeckCase):
         deck = folder / "deck.yaml"
         code, out, err = self.run_cli("build", deck)
         self.assertEqual(code, 0, out + err)
+        self.assertIn("오류 0건", out)
         built = folder / "out" / "github-actions-intro.pptx"
         prs = Presentation(str(built))
         title = next(item for item in prs.slides[1].shapes if item.name.endswith(":title"))
@@ -90,6 +91,29 @@ class CliTest(DeckCase):
         self.assertEqual(deck.read_bytes(), original)  # pull only reports; the source is edited on purpose afterwards
         self.assertEqual(self.run_cli("new", folder)[0], 2)
         self.assertEqual(deck.read_bytes(), original)
+
+    def test_build_fails_when_content_goes_missing(self):
+        sys.path.insert(0, str(SCRIPTS))
+        import argparse
+        import contextlib
+        import io
+
+        import deck as cli
+        path = self.write(base_deck(points("s01", "주요 기능")))
+        real = cli.build.build
+
+        def dropping(deck, deck_path, out):
+            real(deck, deck_path, out)
+            prs = Presentation(str(out))
+            prs.slides[0].notes_slide.notes_text_frame.text = ""
+            prs.save(str(out))
+            return out
+
+        output = io.StringIO()
+        with mock.patch.object(cli.build, "build", dropping), contextlib.redirect_stdout(output):
+            code = cli.cmd_build(argparse.Namespace(deck=str(path), output=None))
+        self.assertEqual(code, 1)
+        self.assertIn("[error] s01 notes: 생성된 PPT의 내용이 원고와 다릅니다", output.getvalue())
 
     @unittest.skipIf(os.name == "nt", "심볼릭 링크 생성 권한이 없는 Windows가 많습니다.")
     def test_new_refuses_symlinked_target(self):

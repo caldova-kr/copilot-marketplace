@@ -80,7 +80,8 @@ def cmd_build(args) -> int:
     out = Path(args.output) if args.output else deck_path.resolve().parent / "out" / f"{deck['id']}.pptx"
     build.build(deck, deck_path, out)
     print(f"생성: {out}")
-    return report(findings + check_pptx.check(out, deck))
+    # Read the built deck back and compare it with the source, so dropped body text or notes can't pass silently.
+    return report(findings + check_pptx.check(out, deck) + pull.roundtrip(out, deck))
 
 
 def cmd_pull(args) -> int:

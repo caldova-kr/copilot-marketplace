@@ -4,7 +4,7 @@ from pathlib import Path
 
 from pptx import Presentation
 
-from .model import DeckError, text_fields
+from .model import DeckError, Finding, text_fields
 from .shapes import all_shapes, read_fields, split_name
 
 
@@ -118,3 +118,16 @@ def diff(pptx_path: Path, deck: dict) -> list:
         if expected_id != sid:
             changes.append(Change(sid, "order", str(deck_position[sid]), str(rank), "moved"))
     return changes
+
+
+def roundtrip(pptx_path: Path, deck: dict) -> list:
+    """Findings for source text that a freshly built deck doesn't show (body, notes, whole slides)."""
+    findings = []
+    for change in diff(pptx_path, deck):
+        where = change.field or "slide"
+        message = {"removed": "원고의 내용이 생성된 PPT에 없습니다.",
+                   "changed": "생성된 PPT의 내용이 원고와 다릅니다.",
+                   "added": "원고에 없는 내용이 생성된 PPT에 있습니다.",
+                   "moved": "슬라이드 순서가 원고와 다릅니다."}[change.kind]
+        findings.append(Finding("error", change.slide_id, where, "content-missing", message, "빌더 문제로 보고 사용자에게 알리기"))
+    return findings

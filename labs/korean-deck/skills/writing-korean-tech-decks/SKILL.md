@@ -48,7 +48,7 @@ python3 -m venv .venv
 - [ ] 1. 목적·청중·발표 시간·핵심 결론 확인, 흐름 패턴 선택
 - [ ] 2. 기존 덱·문서의 톤과 용어 확인
 - [ ] 3. 공식 자료·도식·표 수집, 원문과 수치 대조, sources 기록
-- [ ] 4. deck.yaml 작성
+- [ ] 4. 슬라이드별 보여 줄 내용과 종류(kind) 정하기 → deck.yaml 작성
 - [ ] 5. deck.py check → 오류 0이 될 때까지 수정
 - [ ] 6. deck.py build → 생성물 검사 오류 0
 - [ ] 7. 시각 검토
@@ -56,9 +56,9 @@ python3 -m venv .venv
 ```
 
 1. 흐름은 [deck-patterns.md](references/deck-patterns.md)에서 고르고, 같은 문서의 밀도와 합치기, 근거 보여 주기 기준을 따른다. 결과 보고는 결론과 제안을 먼저 둔다.
-2. 사용자가 기존 덱을 주면 그 톤과 용어를 그대로 따른다. 기존 `.pptx`에서 시작하면 python-pptx로 슬라이드별 텍스트를 읽어 원고 초안을 만든다.
+2. 사용자가 기존 덱을 주면 그 톤과 용어를 그대로 따른다. 기존 `.pptx`에서 시작하면 python-pptx로 슬라이드별 텍스트를 읽어 원고 초안을 만들고, 덱 폴더에 복사한 파일을 `deck.py render`로 전체 썸네일로 만들어 자주 쓰인 배치·강조 방식·이미지 위치·여백을 확인한다. 확인한 결과는 `template`·`layouts`·`preset` 선택에 반영한다.
 3. 자료와 이미지는 [images.md](references/images.md)의 순서로 찾는다. Microsoft Learn과 EngHub는 MCP로 조회한다.
-4. 새 덱은 `deck.py new`로 시작한다. 필드와 슬라이드 종류는 [deck-yaml.md](references/deck-yaml.md)를 따른다.
+4. 원고를 쓰기 전에 슬라이드마다 보여 줄 핵심 내용과 표현 방식을 정한다. 내용의 성격에 맞는 종류는 [deck-patterns.md](references/deck-patterns.md#내용에-맞는-종류)를 따르고, 모든 내용을 카드나 글머리 기호로 풀지 않는다. 새 덱은 `deck.py new`로 시작한다. 필드와 슬라이드 종류는 [deck-yaml.md](references/deck-yaml.md)를 따른다.
 5. `[error]`는 PPT가 깨지거나 이상하게 나오는 문제(이미지 없음, 글자 넘침, 겹침, 남은 자리표시자 등)와 사내 자료 노출이라 모두 고친다. 문체·목차·서식 규칙은 `[warn]`으로 나오는 가이드다. 기본은 고치고, 의도가 있으면 유지한 채 사용자에게 알린다.
 6. 생성물 검사에서 넘침·겹침이 나오면 원고 문구를 줄이거나 슬라이드를 나눈다. 글자 크기를 바꿔 맞추지 않는다.
 7. [visual-review.md](references/visual-review.md) 절차로 별도 에이전트가 검토하게 한다.
