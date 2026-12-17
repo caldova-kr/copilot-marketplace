@@ -17,7 +17,6 @@ CHECKS = {
     "section-missing": "warn",
     "section-mismatch": "warn",
     "body-sentence": "warn",
-    "subtitle": "warn",
     "markdown": "warn",
     "notes-missing": "warn",
     "notes-korean": "warn",

@@ -149,6 +149,32 @@ class PullTest(DeckCase):
         self.assertTrue(added[0].after.startswith("[pts 복제]"))
         self.assertIn("그림", added[1].after)
 
+    def test_powerpoint_duplicate_placed_first_is_the_copy(self):
+        path = self.write(all_kinds_deck(self.dir))
+        deck = model.load_deck(path)
+        out = self.dir / "out.pptx"
+        build.build(deck, path, out)
+        prs = Presentation(str(out))
+        original = next(s for s in prs.slides if any(item.name == "pan:panels.0.code" for item in s.shapes))
+        # PowerPoint's Duplicate Slide copies the slide name and every shape name; only the slide ID is new.
+        duplicate = prs.slides.add_slide(original.slide_layout)
+        for item in original.shapes:
+            duplicate.shapes._spTree.append(copy.deepcopy(item._element))
+        duplicate._element.cSld.set("name", original._element.cSld.get("name"))
+        shape(duplicate, "pan:title").text_frame.paragraphs[0].runs[0].text = "복제본 제목"
+        code = shape(duplicate, "pan:panels.0.code").text_frame.paragraphs[0].runs[0]
+        code.text = "    " + code.text
+        ids = prs.slides._sldIdLst
+        moved = ids[-1]
+        ids.remove(moved)
+        ids.insert(0, moved)
+        edited = self.dir / "슬라이드 복제.pptx"
+        prs.save(str(edited))
+        changes = pull.diff(edited, deck)
+        self.assertEqual([(c.kind, c.slide_id, c.field) for c in changes if c.kind != "moved"], [("added", "slide1", "")])
+        self.assertTrue(changes[0].after.startswith("[pan 복제] "))
+        self.assertIn("\n    ", changes[0].after)  # the copied code keeps its indentation
+
     def test_order_counts_known_slides_only(self):
         path = self.write(all_kinds_deck(self.dir))
         deck = model.load_deck(path)

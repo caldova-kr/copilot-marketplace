@@ -108,6 +108,7 @@ class SourceCheckTest(DeckCase):
             base_deck(sources={"x": {"title": "운영 문서", "url": "https://example.com 잘못된값"}}),
             base_deck(sources={"x": {"title": "운영 문서", "url": "https://example.com:not-a-port/docs"}}),
             base_deck(points("s01", "개요", items=[])),
+            base_deck(points("s01", "개요", subtitle="보조 설명")),
             base_deck(template="t.pptx", layouts={"compare": "  "}),
         ]):
             with self.subTest(index), self.assertRaises(model.DeckError):

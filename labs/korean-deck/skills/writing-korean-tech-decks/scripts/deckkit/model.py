@@ -122,6 +122,8 @@ def _validate_slide(slide, where, errors):
     for key in ("subtitle", "section", "notes", "caption", "lang"):
         if key in slide:
             slide[key] = _text(slide[key], f"{where}.{key}", errors, required=False) or ""
+    if slide.get("subtitle") and kind != "cover":
+        errors.append(f"{where}.subtitle: 부제는 표지(kind: cover)에만 씁니다. 필요한 내용은 본문이나 노트로 옮기세요.")
     if "sources" in slide:
         slide["sources"] = _texts(slide["sources"], f"{where}.sources", errors, minimum=0)
     if kind == "points":

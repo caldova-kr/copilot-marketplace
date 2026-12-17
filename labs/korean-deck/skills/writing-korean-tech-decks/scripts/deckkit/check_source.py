@@ -118,8 +118,6 @@ def check(deck: dict, ruleset: dict, base: Path) -> list:
                 if ("all" in rule["scope"] or scope in rule["scope"]) and rule["regex"].search(text):
                     add(rule["id"], sid, field, rule.get("reason") or f"규칙 {rule['id']}에 걸리는 표현입니다: {text}",
                         rule.get("suggest", ""), rule["level"])
-        if slide.get("subtitle") and slide["kind"] != "cover":
-            add("subtitle", sid, "subtitle", "표지 외 슬라이드에는 부제목을 두지 않습니다.", "필요한 내용은 본문이나 노트로")
 
         if not notes:
             add("notes-missing", sid, "notes", "발표자 노트가 없습니다.")

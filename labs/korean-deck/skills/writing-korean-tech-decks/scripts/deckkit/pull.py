@@ -31,7 +31,10 @@ def _norm_field(field: str, text: str) -> str:
     return _norm(text)
 
 
-def _shape_text(shape, field="") -> str:
+def _shape_text(shape, field=None) -> str:
+    if field is None:
+        parts = split_name(shape.name)
+        field = parts[1] if parts else ""  # code shapes keep their indentation
     if shape.has_text_frame:
         return _norm_field(field, shape.text_frame.text)
     if getattr(shape, "has_table", False) and shape.has_table:
@@ -40,9 +43,17 @@ def _shape_text(shape, field="") -> str:
     return ""
 
 
+def stamp(slide):
+    """(deck slide id, whether this is the slide the builder made). The builder writes `id@slide-ID` into the
+    slide name; PowerPoint's Duplicate Slide copies the name but gives the copy a new slide ID."""
+    name = slide._element.cSld.get("name") or ""
+    sid, _, made = name.partition("@")
+    return sid, (not made or made == str(slide.slide_id))
+
+
 def _slide_id(slide, known):
     # The builder stamps each slide with its id; copied shapes from other slides can't change it.
-    stamped = slide._element.cSld.get("name")
+    stamped, _ = stamp(slide)
     if stamped in known:
         return stamped
     names = [split_name(shape.name) for shape in all_shapes(slide.shapes)]
@@ -58,18 +69,19 @@ def diff(pptx_path: Path, deck: dict) -> list:
         raise DeckError(f"{pptx_path}: PPT 파일을 열 수 없습니다 ({error})") from error
     specs = {spec["id"]: spec for spec in deck["slides"]}
     changes, positions = [], {}
-    # Slides stamped with an id own it; an unstamped copy placed earlier can't take the id from them.
-    stamped = {slide._element.cSld.get("name") for slide in prs.slides} & set(specs)
+    # The slide the builder made owns its id; copies (unstamped or PowerPoint duplicates) can't take it, wherever
+    # they sit in the deck.
+    owners = {sid for sid, made in map(stamp, prs.slides) if made} & set(specs)
 
     for number, slide in enumerate(prs.slides, start=1):
-        stamp = slide._element.cSld.get("name")
+        name, made = stamp(slide)
         # Reference slides are generated; older files without a stamp count only when all their text is generated.
         texts = [shape for shape in all_shapes(slide.shapes) if _shape_text(shape)]
-        if stamp == "_references" or (stamp not in specs and texts and all(
+        if name == "_references" or (name not in specs and texts and all(
                 shape.name.startswith("_references:") for shape in texts)):
             continue
         sid = _slide_id(slide, specs)
-        copied = sid in stamped and stamp != sid
+        copied = sid in owners and not (name == sid and made)
         if sid in positions or sid is None or copied:
             text = "\n".join(filter(None, (_shape_text(shape) for shape in all_shapes(slide.shapes))))
             visuals = [shape for shape in all_shapes(slide.shapes) if shape.shape_type in VISUALS]

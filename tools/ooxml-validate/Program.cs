@@ -12,6 +12,8 @@ try
         .SelectMany(arg => Directory.Exists(arg)
             ? Directory.EnumerateFiles(arg, "*.*", SearchOption.AllDirectories)
                 .Where(file => extensions.Contains(Path.GetExtension(file).ToLowerInvariant()))
+                // ~$name.pptx is the lock file Office writes while the document is open, not a document.
+                .Where(file => !Path.GetFileName(file).StartsWith("~$"))
             : [arg])
         .Order()
         .ToList();

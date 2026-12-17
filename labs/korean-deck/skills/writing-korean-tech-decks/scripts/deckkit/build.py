@@ -423,7 +423,8 @@ class Painter:
         slide = self.new_slide(self.mapped.get(kind) or (self.cover_layout if kind == "cover" else self.title_layout),
                                self.theme["colors"]["text"] if dark else None, art=kind in ("cover", "section"))
         self.dark = dark
-        slide._element.cSld.set("name", spec["id"])
+        # The slide ID tells the slide the builder made from a PowerPoint duplicate, which copies the name.
+        slide._element.cSld.set("name", f"{spec['id']}@{slide.slide_id}")
         getattr(self, f"kind_{kind}")(slide, spec)
         if kind != "cover":
             self.page_number(slide, spec["id"])
