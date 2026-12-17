@@ -34,7 +34,9 @@ def _em(char: str) -> float:
     return 0.56
 
 
-def _width(text: str, size: int) -> float:
+def _width(text: str, size: int, mono: bool = False) -> float:
+    if mono:  # Consolas: every Latin character, space included, is 0.55 em; Hangul falls back to a full em
+        return sum(1.0 if _em(char) == 1.0 else 0.55 for char in text) * size
     return sum(_em(char) for char in text) * size
 
 
@@ -437,6 +439,7 @@ def _overflows(frame, width, height, room, default_size, add, slide_id, field, i
     """Estimate wrapped text height and return (overflows, needed height); reports wide lines and orphans too."""
     box_width = width - frame.margin_left - frame.margin_right
     needed = frame.margin_top + frame.margin_bottom
+    mono = any(run.font.name == "Consolas" for paragraph in frame.paragraphs for run in paragraph.runs)
     for paragraph in frame.paragraphs:
         spacing = paragraph.line_spacing
         left, right = indent(paragraph)
@@ -445,7 +448,7 @@ def _overflows(frame, width, height, room, default_size, add, slide_id, field, i
         for text, size in _segments(paragraph, default_size):
             if frame.word_wrap is False:
                 lines = re.split(r"[\v\n]", text)
-                if any(_width(line, size) > available * 1.02 for line in lines):
+                if any(_width(line, size, mono) > available * 1.02 for line in lines):
                     add("error", "text-overflow", slide_id, field, "줄바꿈 없는 텍스트가 상자 폭을 넘습니다.", "줄을 나누거나 상자 넓히기")
             else:
                 lines = wrap(text, size, available)

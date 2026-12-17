@@ -826,13 +826,13 @@ class Painter:
     def code_size(self, codes, width):
         """Body size unless the code is long or its widest line would not fit at body size."""
         lines = max(code.count("\n") + 1 for code in codes)
-        widest = max((line for code in codes for line in code.split("\n")), key=lambda line: text_width(line, 1))
-        fits = text_width(widest, Pt(self.theme["sizes"]["body"])) <= width - self.gutter(codes, "body") - Inches(0.45)
+        widest = max((line for code in codes for line in code.split("\n")), key=lambda line: text_width(line, 1, True))
+        fits = text_width(widest, Pt(self.theme["sizes"]["body"]), True) <= width - self.gutter(codes, "body") - Inches(0.45)
         return "body" if lines <= 12 and fits else "caption"
 
     def gutter(self, codes, size):
         digits = len(str(max(code.count("\n") + 1 for code in codes)))
-        return Emu(int(text_width("0" * digits, Pt(self.theme["sizes"][size])))) + Inches(0.3)
+        return Emu(int(text_width("0" * digits, Pt(self.theme["sizes"][size]), True))) + Inches(0.3)
 
     def code_height(self, codes, size, lang):
         lines = max(code.count("\n") + 1 for code in codes)
@@ -851,7 +851,7 @@ class Painter:
         paragraph = frame.paragraphs[0] if index == 0 else frame.add_paragraph()
         paragraph.font.size = Pt(self.theme["sizes"][size])
         end = paragraph._p.get_or_add_endParaRPr()
-        end.set("sz", str(self.theme["sizes"][size] * 100))
+        end.set("sz", str(round(self.theme["sizes"][size] * 100)))  # DrawingML sizes are whole 1/100 pt
         return paragraph
 
     def code_frame(self, shape, margin):
