@@ -74,7 +74,7 @@
       - [Consumption, 사용량 기반]
 - id: sample
   kind: code                       # 12줄 이하는 본문 크기, 넘으면 캡션 크기
-  lang: yaml
+  lang: yaml                       # 선택. 상단 언어 표시줄과 구문 색(Pygments 언어 이름: java, bash, properties 등)
   code: |
     on: [pull_request]
   items: [ubuntu-latest Runner]    # 선택, 최대 3개
@@ -85,4 +85,4 @@
     - {title: Lettuce, code: "RedisClient.create(uri)"}
 ```
 
-코드는 가장 긴 줄이 본문 크기로 들어가지 않거나 12줄을 넘으면 캡션 크기로 줄어든다. 여러 줄 노트는 `notes: |`로 쓰고 문단 사이에 빈 줄을 둔다.
+코드는 편집기처럼 Consolas 글꼴, 줄 번호, 구문 색(VS Code Light+/Dark+)으로 그린다. 구문 색은 테마 3색 규칙의 예외이고, 한글 주석은 덱 글꼴로 보인다. `lang`은 `panels`에도 함께 적용된다. 코드는 가장 긴 줄이 본문 크기로 들어가지 않거나 12줄을 넘으면 캡션 크기로 줄어든다. 여러 줄 노트는 `notes: |`로 쓰고 문단 사이에 빈 줄을 둔다.

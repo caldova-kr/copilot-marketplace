@@ -44,6 +44,6 @@ LibreOffice가 있으면 슬라이드 이미지를 만들어 화면을 확인합
 
 ## 권한과 영향
 
-- 덱 폴더에 `.venv`, `deck.yaml`, `assets/`, `out/`을 만들고 Python 패키지(python-pptx, PyYAML)를 설치합니다. 전역 Python 환경은 바꾸지 않습니다.
+- 덱 폴더에 `.venv`, `deck.yaml`, `assets/`, `out/`을 만들고 Python 패키지(python-pptx, PyYAML, Pygments)를 설치합니다. 전역 Python 환경은 바꾸지 않습니다.
 - 이미지를 내려받을 때 Microsoft Learn, 제품 아이콘 페이지, 오픈소스 프로젝트 등 외부 사이트에 접속합니다. 이미지 사용 기준은 Microsoft 직원 기준이며 [자료와 이미지](skills/writing-korean-tech-decks/references/images.md)에 정리되어 있습니다. 사내 자료(EngHub)는 원고에 `sharing: internal`을 지정한 덱에서만 사용합니다.
 - 결과는 원고의 `id` 이름으로 `out/<id>.pptx`에 저장하고, 다시 `build`하면 같은 파일을 덮어씁니다(`-o`로 지정한 파일도 같음). PowerPoint에서 고친 내용이 있으면 `build` 전에 `pull`로 원고에 반영합니다.

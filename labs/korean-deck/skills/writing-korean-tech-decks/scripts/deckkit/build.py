@@ -22,6 +22,15 @@ TITLE_TYPES = (PP_PLACEHOLDER.TITLE, PP_PLACEHOLDER.CENTER_TITLE)
 GAP = Inches(0.3)
 FOOTER = Inches(0.4)
 ROW = Inches(0.45)
+CODE_FONT = "Consolas"  # ships with Office on Windows and macOS
+CODE_HEADER = Inches(0.36)
+# VS Code Light+ / Dark+ token colors; the code block's fill decides which set shows.
+SYNTAX = {
+    "light": {"comment": "008000", "keyword": "0000FF", "string": "A31515", "number": "098658",
+              "tag": "800000", "type": "267F99", "function": "795E26", "name": "001080"},
+    "dark": {"comment": "6A9955", "keyword": "569CD6", "string": "CE9178", "number": "B5CEA8",
+             "tag": "569CD6", "type": "4EC9B0", "function": "DCDCAA", "name": "9CDCFE"},
+}
 
 
 SECTIONS = "{http://schemas.microsoft.com/office/powerpoint/2010/main}sectionLst"
@@ -85,6 +94,49 @@ def _contrast(first: str, second: str) -> float:
 
     light, dark = sorted((luminance(first), luminance(second)), reverse=True)
     return (light + 0.05) / (dark + 0.05)
+
+
+def _syntax_role(token):
+    from pygments.token import Comment, Keyword, Name, Number, Operator, String
+
+    for role, kinds in (("comment", (Comment,)), ("string", (String,)), ("number", (Number,)),
+                        ("type", (Keyword.Type, Name.Class, Name.Builtin)), ("keyword", (Keyword, Operator.Word)),
+                        ("tag", (Name.Tag,)), ("function", (Name.Function, Name.Decorator)),
+                        ("name", (Name.Attribute, Name.Variable))):
+        if any(token in kind for kind in kinds):
+            return role
+    return None
+
+
+def code_lines(code: str, lang):
+    """Lines of (text, role) runs and the language's display name; plain runs when Pygments or the lexer is missing."""
+    plain = [[(line, None)] if line else [] for line in code.split("\n")]
+    if not lang:
+        return plain, None
+    try:
+        from pygments import lex
+        from pygments.lexers import get_lexer_by_name
+        from pygments.util import ClassNotFound
+    except ImportError:
+        return plain, str(lang)
+    try:
+        lexer = get_lexer_by_name(str(lang), stripnl=False, ensurenl=False)
+    except ClassNotFound:
+        return plain, str(lang)
+    lines = [[]]
+    for token, value in lex(code, lexer):
+        role = _syntax_role(token)
+        for index, part in enumerate(value.split("\n")):
+            if index:
+                lines.append([])
+            if part and lines[-1] and lines[-1][-1][1] == role:
+                lines[-1][-1] = (lines[-1][-1][0] + part, role)
+            elif part:
+                lines[-1].append((part, role))
+    # The slide must show the source text exactly; fall back when a lexer rewrites it.
+    if "\n".join("".join(text for text, _ in line) for line in lines) != code:
+        return plain, lexer.name
+    return lines, lexer.name
 
 
 def _blend(color: str, ground: str, alpha: float) -> str:
@@ -411,6 +463,8 @@ class Painter:
         room, column = box[3] - Inches(0.2), 0
         left = room
         for height in heights:
+            if height > room:
+                return False  # one entry taller than a whole column: try the next layout
             if height > left:
                 column, left = column + 1, room
                 if column >= columns:
@@ -773,42 +827,108 @@ class Painter:
         """Body size unless the code is long or its widest line would not fit at body size."""
         lines = max(code.count("\n") + 1 for code in codes)
         widest = max((line for code in codes for line in code.split("\n")), key=lambda line: text_width(line, 1))
-        fits = text_width(widest, Pt(self.theme["sizes"]["body"])) <= width - Inches(0.45)
+        fits = text_width(widest, Pt(self.theme["sizes"]["body"])) <= width - self.gutter(codes, "body") - Inches(0.45)
         return "body" if lines <= 12 and fits else "caption"
 
-    def code_box(self, slide, name, code, box, size):
-        left, top, width, box_height = box
-        shape = self.text(slide, name, (left, top, width, box_height), code, size=size,
-                          color="background" if self.grid else "text")
-        self.tint(shape.fill, "text" if self.grid else "surface")
+    def gutter(self, codes, size):
+        digits = len(str(max(code.count("\n") + 1 for code in codes)))
+        return Emu(int(text_width("0" * digits, Pt(self.theme["sizes"][size])))) + Inches(0.3)
+
+    def code_height(self, codes, size, lang):
+        lines = max(code.count("\n") + 1 for code in codes)
+        return Pt(self.theme["sizes"][size] * 1.2) * lines + Inches(0.3) + (CODE_HEADER if lang else 0)
+
+    def code_run(self, paragraph, text, size, color, italic=False):
+        run = paragraph.add_run()
+        run.text = text
+        self.style(run, size, None)  # sets the East Asian face to the deck font: Consolas has no Hangul
+        run.font.name = CODE_FONT
+        run.font.italic = italic or None
+        run.font.color.rgb = RGBColor.from_string(color)
+
+    def code_paragraph(self, frame, index, size):
+        """A code line; blank lines keep the code size so line numbers stay level with the code."""
+        paragraph = frame.paragraphs[0] if index == 0 else frame.add_paragraph()
+        paragraph.font.size = Pt(self.theme["sizes"][size])
+        end = paragraph._p.get_or_add_endParaRPr()
+        end.set("sz", str(self.theme["sizes"][size] * 100))
+        return paragraph
+
+    def code_frame(self, shape, margin):
         frame = shape.text_frame
         frame.word_wrap = False
-        frame.margin_left = frame.margin_right = frame.margin_top = frame.margin_bottom = Inches(0.2)
+        frame.auto_size = MSO_AUTO_SIZE.NONE
+        frame.margin_left = frame.margin_right = margin
+        frame.margin_top = frame.margin_bottom = Inches(0.15)
+        return frame
+
+    def code_box(self, slide, name, code, box, size, lang=None):
+        """A code block like an editor or Learn page: language bar, line numbers and syntax colors."""
+        left, top, width, height = box
+        owner, field = name.split(":", 1)
+        dark = bool(self.grid)
+        fill = "text" if dark else "surface"
+        shown = _blend(self.color(TINTS.get(fill, (fill, 100))[0]), self.theme["background"],
+                       TINTS.get(fill, (fill, 100))[1] / 100)
+        ink = self.color("background" if dark else "text")
+        faint = self.color("muted") if _contrast(self.color("muted"), shown) >= 4.5 else ink
+        block = self.rect(slide, f"{owner}:_{field}.block", box, fill, MSO_SHAPE.ROUNDED_RECTANGLE)
+        block.adjustments[0] = min(0.08, Inches(0.12) / max(min(width, height), 1))
+        lines, language = code_lines(code, lang)
+        if language:
+            bar = self.text(slide, f"{owner}:_{field}.lang", (left, top, width, CODE_HEADER), language,
+                            MSO_ANCHOR.MIDDLE, size="caption", color=None)
+            bar.text_frame.margin_left = Inches(0.2)
+            for run in bar.text_frame.paragraphs[0].runs:
+                run.font.color.rgb = RGBColor.from_string(faint)
+            rule = slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, left, top + CODE_HEADER, left + width, top + CODE_HEADER)
+            rule.name = f"{owner}:_{field}.rule"
+            rule.line.color.rgb = RGBColor.from_string(self.color("muted"))
+            rule.line.width = Pt(0.75)
+            rule.shadow.inherit = False
+            top, height = top + CODE_HEADER, height - CODE_HEADER
+        gutter = self.gutter([code], size)
+        numbers = slide.shapes.add_textbox(left, top, gutter, height)
+        numbers.name = f"{owner}:_{field}.lines"
+        frame = self.code_frame(numbers, Inches(0.12))
+        frame.clear()
+        for index in range(len(lines)):
+            paragraph = self.code_paragraph(frame, index, size)
+            paragraph.alignment = PP_ALIGN.RIGHT
+            self.code_run(paragraph, str(index + 1), size, faint)
+        shape = slide.shapes.add_textbox(left + gutter, top, width - gutter, height)
+        shape.name = name
+        frame = self.code_frame(shape, Inches(0.12))
+        frame.clear()
+        palette = SYNTAX["dark" if _contrast("FFFFFF", shown) > _contrast("000000", shown) else "light"]
+        for index, line in enumerate(lines):
+            paragraph = self.code_paragraph(frame, index, size)
+            for text, role in line:
+                self.code_run(paragraph, text, size, palette.get(role, ink), role == "comment")
 
     def kind_code(self, slide, spec):
         sid = spec["id"]
+        lang = spec.get("lang")
         if spec.get("panels"):
             left, top, width, height = self.header(slide, spec)
             half = Emu(int((width - GAP) / 2))
-            lines = max(panel["code"].count("\n") + 1 for panel in spec["panels"])
-            size = self.code_size([panel["code"] for panel in spec["panels"]], half)
+            codes = [panel["code"] for panel in spec["panels"]]
+            size = self.code_size(codes, half)
             title_height = Inches(0.45)
-            box_height = min(height - title_height, Pt(self.theme["sizes"][size] * 1.25) * lines + Inches(0.4))
+            box_height = min(height - title_height, self.code_height(codes, size, lang))
             for index, panel in enumerate(spec["panels"]):
                 x = left + (half + GAP) * index
                 self.text(slide, f"{sid}:panels.{index}.title", (x, top, half, title_height), panel["title"],
                           MSO_ANCHOR.MIDDLE, size="body", bold=True)
                 self.code_box(slide, f"{sid}:panels.{index}.code", panel["code"],
-                              (x, top + title_height, half, box_height), size)
+                              (x, top + title_height, half, box_height), size, lang)
             return
         left, top, width, height = self.side_items(slide, spec, self.header(slide, spec))
-        lines = spec["code"].count("\n") + 1
         size = self.code_size([spec["code"]], width)
-        box_height = min(height, Pt(self.theme["sizes"][size] * 1.25) * lines + Inches(0.4))
+        box_height = min(height, self.code_height([spec["code"]], size, lang))
         if self.grid:
             box_height = max(box_height, min(height, Inches(3.2)))
-        self.code_box(slide, f"{sid}:code", spec["code"], (left, top, width, box_height), size)
-
+        self.code_box(slide, f"{sid}:code", spec["code"], (left, top, width, box_height), size, lang)
 
 def build(deck: dict, deck_path: Path, out_path: Path) -> Path:
     base = Path(deck_path).resolve().parent

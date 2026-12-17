@@ -48,7 +48,7 @@ slides:
     notes: |
       Workflow는 저장소의 .github/workflows 폴더에 있는 YAML 파일입니다. 하나의 Workflow는 여러 Job으로 나뉘고, Job은 다시 Step으로 나뉩니다.
 
-      Job 하나는 Runner 하나에서 실행됩니다. 그래서 같은 Job 안의 Step은 파일 시스템을 공유하지만, 서로 다른 Job은 결과물을 artifact로 넘겨야 합니다.
+      Job 하나는 Runner 하나에서 실행됩니다. 그래서 같은 Job 안의 Step은 파일 시스템을 공유합니다. 다른 Job에 파일을 넘길 때는 artifact를, 짧은 값은 Job output을 씁니다.
 
   - id: triggers
     kind: points

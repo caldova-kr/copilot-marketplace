@@ -32,27 +32,32 @@ def _families() -> str:
     return found + " " + " ".join(path.stem for folder in folders if folder.is_dir() for path in folder.iterdir())
 
 
-def preview_font():
-    """A gothic font LibreOffice can see when Malgun Gothic (bundled with Office, not the OS) is missing."""
+def _first(families: str, names) -> str:
+    return next((name for name in names if name.replace(" ", "").lower() in families), None)
+
+
+def preview_fonts() -> dict:
+    """Stand-ins LibreOffice can see for Office-bundled fonts: Malgun Gothic and the Consolas code font."""
     if sys.platform == "win32":
-        return None
+        return {}
     families = _families().replace(" ", "").lower()
-    if "malgun" in families:
-        return None
+    swaps = {}
     # Apple SD Gothic Neo is left out: LibreOffice on macOS doesn't resolve it and falls back to a serif for Latin text.
-    for name in ("NanumGothic", "Noto Sans CJK KR"):
-        if name.replace(" ", "").lower() in families:
-            return name
-    return None
+    if "malgun" not in families:
+        swaps["Malgun Gothic"] = _first(families, ("NanumGothic", "Noto Sans CJK KR"))
+    if "consolas" not in families:
+        swaps["Consolas"] = "DejaVu Sans Mono"  # bundled with LibreOffice; it doesn't resolve Menlo on macOS
+    return {font: stand_in for font, stand_in in swaps.items() if stand_in}
 
 
-def _with_font(pptx: Path, folder: Path, font: str) -> Path:
+def _with_fonts(pptx: Path, folder: Path, swaps: dict) -> Path:
     copy = folder / Path(pptx).name
     with zipfile.ZipFile(pptx) as source, zipfile.ZipFile(copy, "w", zipfile.ZIP_DEFLATED) as target:
         for item in source.infolist():
             data = source.read(item.filename)
             if item.filename.endswith(".xml"):
-                data = data.replace(b'typeface="Malgun Gothic"', f'typeface="{font}"'.encode("utf-8"))
+                for font, stand_in in swaps.items():
+                    data = data.replace(f'typeface="{font}"'.encode("utf-8"), f'typeface="{stand_in}"'.encode("utf-8"))
             target.writestr(item, data)
     return copy
 
@@ -62,9 +67,9 @@ def to_pdf(pptx: Path, out_dir: Path, soffice: str) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     pdf = out_dir / f"{Path(pptx).stem}.pdf"
     pdf.unlink(missing_ok=True)
-    font = preview_font()
+    swaps = preview_fonts()
     with tempfile.TemporaryDirectory() as folder:
-        source = _with_font(Path(pptx), Path(folder), font) if font else pptx
+        source = _with_fonts(Path(pptx), Path(folder), swaps) if swaps else pptx
         subprocess.run([soffice, "--headless", "--convert-to", "pdf", "--outdir", str(out_dir), str(source)],
                        check=True, capture_output=True, timeout=300)
     if not pdf.is_file():

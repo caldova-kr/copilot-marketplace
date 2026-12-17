@@ -62,7 +62,8 @@ def template_colors(prs, wanted=("text", "muted", "accent", "background")):
 
     def slot(name):
         node = scheme.find(f"{A}{clr_map.get(name, name)}")
-        value = next(iter(node), None) if node is not None else None
+        # Skip XML comments and processing instructions; take the first color element.
+        value = next((child for child in node if isinstance(child.tag, str)), None) if node is not None else None
         if value is None:
             return None
         found = _color_hex(value)

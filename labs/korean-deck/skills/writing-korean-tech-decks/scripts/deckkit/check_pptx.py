@@ -212,7 +212,7 @@ def check(pptx_path: Path, deck=None) -> list:
     if deck is not None:
         theme = resolve(deck, prs if deck.get("template") else None)
         contract = {
-            "fonts": {theme["font"]},
+            "fonts": {theme["font"], "Consolas"},  # Consolas: the builder's code font
             "sizes": {Pt(size) for size in theme["sizes"].values()},
             "colors": set(theme["colors"].values()) | {theme["background"]},
         }
@@ -260,7 +260,8 @@ def check(pptx_path: Path, deck=None) -> list:
 
             if contract:
                 for value, text_color in _colors(shape._element, scheme):
-                    if text_color and value not in contract["colors"]:
+                    code = field == "code" or field.endswith(".code")  # syntax colors are the exception
+                    if text_color and value not in contract["colors"] and not code:
                         add("warn", "color-contract", slide_id, field, f"테마에 없는 글자 색입니다: {value}")
                     elif not text_color and value not in contract["colors"] | {"FFFFFF"}:
                         add("warn", "fill-contract", slide_id, field, f"테마 3색 밖의 채우기·선 색입니다: {value}",
