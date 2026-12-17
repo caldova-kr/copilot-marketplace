@@ -87,7 +87,7 @@ def _diagram_changes(slide, sid, spec, deck, base):
         original = shown.pop(shown.index(before)) if before in shown else shown.pop(0)
         if original != before:
             changes.append(Change(sid, field, before, original, "changed"))
-        changes += [Change(sid, field, "", extra, "added") for extra in shown]
+        changes += [Change(sid, field, "", extra, "added") for extra in shown if extra]  # emptied copies add nothing
     changes += [Change(sid, field, "", text, "added") for number in sorted(actual) for text in actual[number]]
     return changes
 

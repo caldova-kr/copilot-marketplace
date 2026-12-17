@@ -651,6 +651,8 @@ def elbow(a, b):
 class Layout:
     """Measures and draws one region block; heights depend only on width, so every region lines up."""
 
+    BADGE = 0.15  # PE badge size in inches at scale 1
+
     def __init__(self, canvas, arch):
         self.c, self.arch, self.k = canvas, arch, canvas.k
         self.rects = {}
@@ -698,12 +700,17 @@ class Layout:
             return self.c.text_height(entry["name"], 5.5, width - 0.08) + self.s(0.2) + 0.04
         return self.s(0.26) + 0.03 + self.label_lines(entry["name"], width) + (self.s(0.12) if entry["public"] else 0)
 
+    def slot(self, item, size):
+        """Width one icon needs in a row of equal slots: centred icon, and room for a PE badge on its right."""
+        badge = self.s(self.BADGE) + 0.01 if item["pe"] else 0
+        return self.s(size) + 2 * badge + 0.06
+
     def least(self, entry):
         """Narrowest column that still holds the entry's icons side by side."""
         if entry["kind"] == "stack":
             return max(self.least(part) for part in entry["entries"])
         if entry["kind"] == "group":
-            return len(entry["items"]) * (self.s(0.2) + 0.06) + 0.06
+            return sum(self.slot(item, 0.2) for item in entry["items"]) + 0.06
         if entry["kind"] == "pool":
             return entry["nodes"] * self.s(0.17) + 0.12
         return self.s(0.26) + 0.06 + (2 * (self.s(self.BADGE) + 0.01) if entry["pe"] else 0)
@@ -741,7 +748,8 @@ class Layout:
                     return True
         for row in self.group_rows(region):
             widths = self.row_widths([{"width": len(g["items"])} for g in row], width - 0.24)
-            if any(w / len(group["items"]) < self.s(0.26) + 0.08 for group, w in zip(row, widths)):
+            if any(w / len(group["items"]) < max(self.slot(item, 0.26) for item in group["items"])
+                   for group, w in zip(row, widths)):
                 return True
         return False
 
@@ -802,8 +810,6 @@ class Layout:
             widths = self.row_widths([{"width": len(g["items"])} for g in row], width - 0.24)
             groups += max(self.group_height(group, w) for group, w in zip(row, widths)) + 0.06
         return head + rg_head + vnet + 0.08 + groups + 0.04
-
-    BADGE = 0.15
 
     def badge(self, icon, top):
         """PE badge just right of the icon, in the icon row: it touches neither the icon nor the title above.

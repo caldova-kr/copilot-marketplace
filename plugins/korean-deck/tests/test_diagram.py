@@ -190,6 +190,10 @@ class DiagramTest(DeckCase):
         changes = [(c.kind, c.before, c.after) for c in pull.diff(out, deck, self.dir) if c.field.startswith("diagram")]
         self.assertEqual(changes, [("added", "", "Event Hubs 복사")])
 
+        copy_.xpath(".//a:t")[0].text = ""  # an emptied copy adds no text
+        prs.save(str(out))
+        self.assertEqual([c for c in pull.diff(out, deck, self.dir) if c.field.startswith("diagram")], [])
+
     def test_global_private_endpoint_gets_its_badge(self):
         architecture = copy.deepcopy(ARCHITECTURE)
         architecture["global"].append({"id": "dns", "icon": "dns", "name": "Azure DNS", "pe": True})
@@ -234,6 +238,20 @@ class DiagramTest(DeckCase):
         with self.assertRaises(model.DeckError) as caught:
             build.build(model.load_deck(path), path, self.dir / "out" / "demo.pptx")
         self.assertIn("아이콘 칸", str(caught.exception))
+
+        # Badges need room too: PE icons in one group get wider slots or the build stops, never overlap.
+        badges = copy.deepcopy(ARCHITECTURE)
+        badges["groups"][0][0]["items"] += [{"icon": "storage", "name": f"S{n}", "pe": True} for n in range(6)]
+        badges["vnet"]["rows"][0][1]["items"][0][0]["items"] = [{"icon": "k8s-service", "name": f"Q{n}", "pe": True}
+                                                               for n in range(4)]
+        path = self.deck(badges)
+        deck = model.load_deck(path)
+        try:
+            out = build.build(deck, path, self.dir / "out" / "badges.pptx")
+        except model.DeckError as error:
+            self.assertIn("아이콘 칸", str(error))
+        else:
+            self.assertEqual([f for f in check_pptx.check(out, deck) if f.level == "error"], [])
 
 if __name__ == "__main__":
     unittest.main()
