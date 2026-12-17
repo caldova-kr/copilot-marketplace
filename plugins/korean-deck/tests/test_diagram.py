@@ -3,6 +3,7 @@ import unittest
 import zipfile
 
 import yaml
+from pptx import Presentation
 
 from helpers import ARCHITECTURE, DeckCase, base_deck
 
@@ -41,11 +42,41 @@ class DiagramTest(DeckCase):
         broken["vnet"]["rows"][1][0]["size"] = 27  # AzureFirewallSubnet needs /26
         broken["vnet"]["rows"][0][1]["at"] = 9  # /22 block outside the /20 VNet
         broken["links"].append({"from": "agc", "to": "없는-id"})
+        broken["vnet"]["rows"][0][1]["items"].append([])  # empty stack
+        broken["vnet"]["rows"][0][1]["items"][0][0]["items"].append(None)  # null item inside a group
         with self.assertRaises(model.DeckError) as caught:
             model.load_deck(self.deck(broken))
         text = str(caught.exception)
-        for expected in ("/26", "범위 밖", "없는-id"):
+        for expected in ("/26", "범위 밖", "없는-id", "쌓을 항목", "icon, name"):
             self.assertIn(expected, text)
+
+        alias = copy.deepcopy(ARCHITECTURE)
+        alias["vnet"]["rows"][0][0]["size"] = 25  # icon: agc is Application Gateway for Containers, needs /24
+        with self.assertRaises(model.DeckError) as caught:
+            model.load_deck(self.deck(alias))
+        self.assertIn("/24", str(caught.exception))
+
+    def test_pull_reports_diagram_text_edited_in_powerpoint(self):
+        path = self.deck(copy.deepcopy(ARCHITECTURE))
+        deck = model.load_deck(path)
+        out = build.build(deck, path, self.dir / "out" / "demo.pptx")
+        prs = Presentation(str(out))
+        shape = next(shape for slide in prs.slides for shape in slide.shapes
+                     if shape.has_text_frame and shape.text_frame.text == "Event Hubs")
+        shape.text_frame.paragraphs[0].runs[0].text = "Event Hubs Premium"
+        prs.save(str(out))
+        changes = [(c.before, c.after) for c in pull.diff(out, deck) if c.field.startswith("diagram")]
+        self.assertIn(("Event Hubs", "Event Hubs Premium"), changes)
+
+    def test_legend_is_drawn_without_global_strip(self):
+        architecture = copy.deepcopy(ARCHITECTURE)
+        architecture.pop("global")
+        architecture.pop("routes")
+        path = self.deck(architecture)
+        out = build.build(model.load_deck(path), path, self.dir / "out" / "demo.pptx")
+        texts = {shape.text_frame.text for slide in Presentation(str(out)).slides for shape in slide.shapes
+                 if shape.has_text_frame}
+        self.assertTrue({"VNet", "Subnet", "RG", "Public", "PE"} <= texts)
 
     def test_diagram_too_big_for_the_slide_is_a_deck_error(self):
         crowded = copy.deepcopy(ARCHITECTURE)

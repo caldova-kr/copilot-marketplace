@@ -127,6 +127,13 @@ def diff(pptx_path: Path, deck: dict) -> list:
             # A copy of a managed shape adds text; the first one keeps the field.
             duplicate = parts and parts[0] == sid and not parts[1].startswith("_") and shape.name in seen
             seen.add(shape.name)
+            if parts and parts[0] == sid and parts[1].startswith("_diagram.") and shape.has_text_frame:
+                # Diagram text comes from architecture.yaml; the builder keeps it as alt text to spot edits.
+                original = shape._element.xpath("./p:nvSpPr/p:cNvPr")[0].get("descr")
+                current = _norm(shape.text_frame.text)
+                if original is not None and current != _norm(original):
+                    changes.append(Change(sid, f"diagram ({specs[sid]['diagram']})", _norm(original), current, "changed"))
+                continue
             if not parts or foreign or duplicate:
                 text = _shape_text(shape, parts[1] if parts else "")
                 if text:

@@ -57,6 +57,8 @@ TA(Technical Architecture) 문서나 아키텍처 초안을 Azure 랜딩존 관�
 
 아이콘 항목은 `icon`, `name`과 선택 필드 `id`, `pe`(PE 배지), `public`(Public 태그), `proposed`(제안)를 쓴다. `icon`은 별칭(`front-door`, `agc`, `waf`, `aks`, `firewall`, `bastion`, `key-vault`, `storage`, `acr`, `log-analytics`, `pe`, `documentdb`, `managed-redis`, `databricks`, `k8s-service`, `k8s-deployment` 등) 또는 아이콘 파일 이름(`azure-cosmos-db`처럼 `icon-service-` 뒤를 소문자·하이픈으로)이다.
 
+구성도 글자의 원본은 `architecture.yaml`이다. PowerPoint에서 구성도 글자를 고쳤다면 `deck.py pull`이 `diagram (architecture.yaml)` 항목으로 바뀐 글자를 알려 주므로, 그 이름을 `architecture.yaml`에 옮긴 뒤 다시 만든다.
+
 `deck.py check`가 주소와 참조를 검사한다. 리전 CIDR 겹침, VNet 밖 서브넷, 서브넷끼리 겹침, AzureFirewallSubnet·AzureBastionSubnet /26 미만, GatewaySubnet /27 미만, AGC 서브넷 /24 미만, 없는 id 참조는 오류다.
 
 ## 표현 규칙
