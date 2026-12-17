@@ -76,12 +76,12 @@ class DiagramTest(DeckCase):
 
     def test_invalid_network_or_reference_is_a_deck_error(self):
         broken = copy.deepcopy(ARCHITECTURE)
-        broken["vnet"]["rows"][1][0]["size"] = 27  # AzureFirewallSubnet needs /26
+        broken["vnet"]["rows"][1][1]["size"] = 27  # AzureFirewallSubnet needs /26
         broken["vnet"]["rows"][0][1]["at"] = 9  # /22 block outside the /20 VNet
         broken["links"].append({"from": "agc", "to": "없는-id"})
         broken["vnet"]["rows"][0][1]["items"].append([])  # empty stack
-        broken["vnet"]["rows"][0][1]["items"][0][0]["items"].append(None)  # null item inside a group
-        broken["vnet"]["rows"][1][1]["at"] = 10 ** 12  # far outside; computed, not enumerated
+        broken["vnet"]["rows"][0][1]["items"][0]["pools"][0]["items"][0]["items"].append(None)  # null item in a group
+        broken["vnet"]["rows"][1][0]["at"] = 10 ** 12  # far outside; computed, not enumerated
         broken["naming"] = "{type}-{workload.foo}"
         broken["global"][0]["id"] = ["afd"]  # a list where an id belongs
         broken["links"].append({"from": ["agc"], "to": "api"})
@@ -123,7 +123,16 @@ class DiagramTest(DeckCase):
             "size(접두사 길이": {"vnet": {"rows": [[dict(ARCHITECTURE["vnet"]["rows"][0][0], at=True)]]},
                               "links": [], "routes": [{"from": "afd", "to": "agc"}]},
             "only": {"groups": [[{"name": "데이터", "only": False, "items": [{"icon": "storage", "name": "Storage"}]}]],
-                     "links": [{"from": "agc", "to": "api"}]},
+                     "links": [{"from": "agc", "to": "api"}], "collect": []},
+            "cluster의 pools": {"vnet": {"rows": [[dict(ARCHITECTURE["vnet"]["rows"][0][1], items=[{"pool": "User"}])]]},
+                               "links": [], "routes": [], "egress": None},
+            "pools: 노드 풀": {"vnet": {"rows": [[dict(ARCHITECTURE["vnet"]["rows"][0][1],
+                                                     items=[{"cluster": "AKS", "pools": None}])]]},
+                            "links": [], "routes": [], "egress": None},
+            "egress: from, name": {"egress": ["fw"]},
+            "egress.from": {"egress": {"from": "agc"}},  # first subnet of a row: the path would cross the row
+            "모이는 곳은": {"collect": [{"from": "mon", "to": "data"}]},  # data is drawn in every region
+            "collect: from, to 매핑": {"collect": {"from": "mon"}},
         }
         for expected, change in cases.items():
             with self.subTest(expected=expected), self.assertRaises(model.DeckError) as caught:
@@ -225,7 +234,8 @@ class DiagramTest(DeckCase):
 
     def test_diagram_too_big_for_the_slide_is_a_deck_error(self):
         crowded = copy.deepcopy(ARCHITECTURE)
-        crowded["groups"] += [[{"name": f"묶음 {n}", "items": [{"icon": "storage", "name": "Storage"}]}] for n in range(8)]
+        crowded["groups"] = [[{"name": f"묶음 {n}", "items": [{"icon": "storage", "name": "Storage"}]}]
+                             for n in range(8)] + crowded["groups"]
         path = self.deck(crowded)
         deck = model.load_deck(path)  # valid input; only the drawing is too tall
         with self.assertRaises(model.DeckError) as caught:
@@ -242,8 +252,8 @@ class DiagramTest(DeckCase):
         # Badges need room too: PE icons in one group get wider slots or the build stops, never overlap.
         badges = copy.deepcopy(ARCHITECTURE)
         badges["groups"][0][0]["items"] += [{"icon": "storage", "name": f"S{n}", "pe": True} for n in range(6)]
-        badges["vnet"]["rows"][0][1]["items"][0][0]["items"] = [{"icon": "k8s-service", "name": f"Q{n}", "pe": True}
-                                                               for n in range(4)]
+        badges["vnet"]["rows"][0][1]["items"][0]["pools"][0]["items"][0]["items"] = [
+            {"icon": "k8s-service", "name": f"Q{n}", "pe": True} for n in range(4)]
         path = self.deck(badges)
         deck = model.load_deck(path)
         try:

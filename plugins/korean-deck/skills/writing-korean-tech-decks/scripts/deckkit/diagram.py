@@ -36,15 +36,20 @@ EMU = 914400
 PALETTE = {
     "vnet": "0078D4", "subnet": "5B9BD5", "subnet_fill": "F4F9FE", "sub_fill": "EBF3FC", "rg": "7F7F7F",
     "rg_fill": "FAFAFA", "group": "F2F2F2", "api": "DDEBF7", "worker": "E2F0D9", "strip": "F2F2F2",
-    "public": "ED7D31", "region": "5B9BD5", "white": "FFFFFF",
+    "public": "ED7D31", "region": "5B9BD5", "white": "FFFFFF", "cluster": "326CE5", "pool": "A6A6A6",
+    "pool_fill": "F7F7F7", "egress": "7F7F7F",
 }
-LINKS = {  # type: (color, dashed, both ends, legend)
-    "inbound": ("2E75B6", False, False, "Inbound"),
-    "outbound": ("C00000", False, False, "Outbound"),
-    "both": ("1F1F1F", False, True, "양방향"),
-    "data": ("2E75B6", True, False, "데이터"),
+LINKS = {  # type: (color, dash, both ends, legend)
+    "inbound": ("2E75B6", None, False, "Inbound"),
+    "outbound": ("C00000", None, False, "Outbound"),
+    "both": ("1F1F1F", None, True, "양방향"),
+    "data": ("2E75B6", MSO_LINE.DASH, False, "데이터"),
+    "private": ("7F7F7F", MSO_LINE.DASH, False, "Private Link"),
+    "telemetry": ("7030A0", MSO_LINE.ROUND_DOT, False, "로그·메트릭"),
 }
 GROUP_STYLES = ("plain", "api", "worker")
+# Small icons drawn right of an item's icon, in this order: flag -> (icon, legend).
+BADGES = {"pe": ("private-endpoints", "PE"), "waf": ("web-application-firewall-policies-waf", "WAF")}
 FLOW = "inbound"  # line type for flows inside a group
 # The diagram draws on its own light backgrounds, so its text colors don't follow (possibly dark) deck themes.
 INK = {"text": "1F1F1F", "muted": "595959", "accent": "0F6CBD"}
@@ -62,7 +67,8 @@ ALIASES = {
     "private-endpoint": "private-endpoints", "pe": "private-endpoints", "vnet": "virtual-networks",
     "resource-group": "resource-groups", "subscription": "subscriptions", "vmss": "vm-scale-sets",
     "documentdb": "azure-documentdb", "managed-redis": "azure-managed-redis", "databricks": "azure-databricks",
-    "entra-id": "microsoft-entra-id-color-icon", "route-table": "route-tables",
+    "entra-id": "microsoft-entra-id-color-icon", "route-table": "route-tables", "udr": "route-tables",
+    "managed-grafana": "azure-managed-grafana", "grafana": "azure-managed-grafana",
     "nsg": "network-security-groups", "dns-private-resolver": "dns-private-resolver",
     "k8s-service": "svc", "k8s-pod": "pod", "k8s-deployment": "deploy", "k8s-ingress": "ing",
 }
@@ -90,7 +96,7 @@ def _item(raw, where, errors, ids):
         return None
     item = {"kind": "item", "icon": _norm(_texts(raw.get("icon"), f"{where}.icon", errors)),
             "name": _texts(raw.get("name"), f"{where}.name", errors), "id": raw.get("id"),
-            **{key: _flag(raw, key, where, errors) for key in ("pe", "public", "proposed")}}
+            **{key: _flag(raw, key, where, errors) for key in (*BADGES, "public", "proposed")}}
     if not item["icon"] and isinstance(raw.get("icon"), str) and raw["icon"].strip():
         errors.append(f"{where}.icon: 영문 아이콘 이름이나 별칭이 필요합니다(예: event-hubs): {raw['icon']}")
     _register(item, where, errors, ids)
@@ -111,6 +117,21 @@ def _listed(raw, key):
     """Missing means empty; any other value is kept so the list check that follows reports it."""
     value = raw.get(key)
     return [] if value is None else value
+
+
+def _pairs(data, key, errors):
+    """Mappings of a top-level list; anything else is reported."""
+    raw = _listed(data, key)
+    if not isinstance(raw, list):
+        errors.append(f"{key}: from, to 매핑의 목록이 필요합니다.")
+        return []
+    kept = []
+    for n, entry in enumerate(raw):
+        if isinstance(entry, dict):
+            kept.append(entry)
+        else:
+            errors.append(f"{key}[{n}]: from 매핑이 필요합니다.")
+    return kept
 
 
 def _flag(raw, key, where, errors):
@@ -157,13 +178,44 @@ def _entry(raw, where, errors, ids):
         _register(group, where, errors, ids)
         return group
     if isinstance(raw, dict) and "pool" in raw:
-        nodes = raw.get("nodes", 3)
-        if not _integer(nodes) or not 1 <= nodes <= 6:
-            errors.append(f"{where}.nodes: 1~6 사이 정수여야 합니다.")
-            nodes = 3
-        return {"kind": "pool", "name": _texts(raw.get("pool"), f"{where}.pool", errors), "nodes": nodes,
-                "icon": _norm(str(raw.get("icon", "vmss")))}
+        errors.append(f"{where}: pool은 cluster의 pools 안에 둡니다(예: {{cluster: AKS, pools: [{{pool: System, items: [...]}}]}}).")
+        return None
+    if isinstance(raw, dict) and "cluster" in raw:
+        return _cluster(raw, where, errors, ids)
     return _item(raw, where, errors, ids)
+
+
+def _cluster(raw, where, errors, ids):
+    """AKS cluster box holding node pools side by side; each pool holds pods (items) or groups of them."""
+    raw_pools = raw.get("pools")
+    if not isinstance(raw_pools, list) or not raw_pools:
+        errors.append(f"{where}.pools: 노드 풀 1개 이상이 필요합니다.")
+        raw_pools = []
+    pools = []
+    for p, raw_pool in enumerate(raw_pools):
+        at = f"{where}.pools[{p}]"
+        if not isinstance(raw_pool, dict) or "pool" not in raw_pool:
+            errors.append(f"{at}: pool, items 매핑이 필요합니다.")
+            continue
+        items = raw_pool.get("items")
+        if not isinstance(items, list) or not items:
+            errors.append(f"{at}.items: 파드 1개 이상이 필요합니다.")
+            items = []
+        entries = []
+        for n, raw_entry in enumerate(items):
+            entry = _entry(raw_entry, f"{at}.items[{n}]", errors, ids)
+            if entry and entry["kind"] not in ("item", "group"):
+                errors.append(f"{at}.items[{n}]: 노드 풀 안에는 아이콘 항목이나 group만 둡니다.")
+            elif entry:
+                entries.append(entry)
+        pool = {"kind": "pool", "name": _texts(raw_pool.get("pool"), f"{at}.pool", errors), "id": raw_pool.get("id"),
+                "entries": entries}
+        _register(pool, at, errors, ids)
+        pools.append(pool)
+    cluster = {"kind": "cluster", "name": _texts(raw.get("cluster"), f"{where}.cluster", errors),
+               "icon": _norm(str(raw.get("icon", "aks"))), "id": raw.get("id"), "pools": pools}
+    _register(cluster, where, errors, ids)
+    return cluster
 
 
 def _walk_items(entries):
@@ -173,6 +225,11 @@ def _walk_items(entries):
         elif entry["kind"] == "group":
             yield entry
             yield from entry["items"]
+        elif entry["kind"] == "cluster":
+            yield entry
+            for pool in entry["pools"]:
+                yield pool
+                yield from _walk_items(pool["entries"])
         else:
             yield entry
 
@@ -257,6 +314,10 @@ def load(path: Path) -> dict:
     if not isinstance(rows, list) or not rows or not all(isinstance(row, list) and row for row in rows):
         errors.append("vnet.rows: 서브넷 목록의 목록(줄마다 서브넷 1개 이상)이 필요합니다.")
         rows = []
+    arch["vnet_id"] = vnet.get("id") if isinstance(vnet, dict) else None
+    holder = {"id": arch["vnet_id"]}
+    _register(holder, "vnet", errors, ids)
+    arch["vnet_id"] = holder["id"]
     subnets = []
     arch["rows"] = []
     for r, row in enumerate(rows):
@@ -268,7 +329,7 @@ def load(path: Path) -> dict:
                 continue
             subnet = {"kind": "subnet", "name": _texts(raw.get("name"), f"{where}.name", errors),
                       "id": raw.get("id", raw.get("name")), "proposed": _flag(raw, "proposed", where, errors),
-                      "width": raw.get("width", 1)}
+                      "udr": _flag(raw, "udr", where, errors), "width": raw.get("width", 1)}
             if (isinstance(subnet["width"], bool) or not isinstance(subnet["width"], (int, float))
                     or not 0 < subnet["width"] <= 100):  # also rejects inf and nan
                 errors.append(f"{where}.width: 0보다 크고 100 이하인 숫자여야 합니다.")
@@ -328,7 +389,8 @@ def load(path: Path) -> dict:
             if not isinstance(items, list) or not items:
                 errors.append(f"{where}.items: 아이콘 1개 이상이 필요합니다.")
                 items = []
-            group = {"kind": "group", "style": "plain", "name": _texts(raw.get("name"), f"{where}.name", errors),
+            group = {"kind": "group", "style": "plain",
+                     "name": _texts(raw.get("name"), f"{where}.name", errors, required=False),
                      "id": raw.get("id"), "items": _items(items, where, errors, ids),
                      "only": [] if raw.get("only") is None else raw.get("only"), "flows": _listed(raw, "flows")}
             _register(group, where, errors, ids)
@@ -395,7 +457,45 @@ def load(path: Path) -> dict:
                                                                      for end in flow):
                     group["flows"].append(flow)
                 else:
-                    errors.append(f"groups.{group['name']}.flows: 같은 묶음 안 항목 id 두 개를 [from, to]로 적습니다: {flow}")
+                    errors.append(f"groups.{group['name'] or group.get('id') or '이름 없는 묶음'}.flows: "
+                                  f"같은 묶음 안 항목 id 두 개를 [from, to]로 적습니다: {flow}")
+    # Egress leaves through the VNet's right edge and runs up the right margin, so it starts in a row's last subnet.
+    corner = set()
+    for row in arch["rows"]:
+        if row:
+            corner |= {row[-1].get("id")} | {item.get("id") for item in _walk_items(row[-1]["entries"])}
+    arch["egress"] = None
+    raw = data.get("egress")
+    if raw is not None:
+        if not isinstance(raw, dict):
+            errors.append("egress: from, name 매핑이 필요합니다(예: {from: fw, name: Internet}).")
+        else:
+            name = _texts(raw.get("name", "Internet"), "egress.name", errors)
+            if raw.get("from") not in corner:
+                errors.append("egress.from: VNet 줄의 마지막 서브넷(또는 그 안 항목) id여야 오른쪽 여백으로 나가는 "
+                              f"경로가 다른 도형을 지나지 않습니다: {raw.get('from')}")
+            elif name:
+                arch["egress"] = {"from": raw["from"], "name": name}
+    # Collected paths leave each block through its bottom, so both ends sit in the last row of groups; the target is
+    # drawn in exactly one region (the central place).
+    bottom = {}
+    if groups and groups[-1]:
+        for group in groups[-1]:
+            for key in [group.get("id")] + [item.get("id") for item in group["items"]]:
+                if key:
+                    bottom[key] = group
+    arch["collect"] = []
+    for n, raw in enumerate(_pairs(data, "collect", errors)):
+        where = f"collect[{n}]"
+        ends = [raw.get("from"), raw.get("to")]
+        if not all(isinstance(end, str) and end in bottom for end in ends):
+            errors.append(f"{where}: from, to 모두 groups 마지막 줄의 묶음(또는 그 안 항목) id여야 합니다: {ends}")
+        elif len(bottom[ends[1]]["only"]) != 1:
+            errors.append(f"{where}.to: 모이는 곳은 only로 리전 1곳에만 그리는 묶음이어야 합니다: {ends[1]}")
+        elif bottom[ends[0]] is bottom[ends[1]]:
+            errors.append(f"{where}: from과 to가 같은 묶음 안에 있습니다. 묶음 안 연결은 flows에 적으세요.")
+        else:
+            arch["collect"].append({"from": ends[0], "to": ends[1], "region": bottom[ends[1]]["only"][0]})
     # Routes come in from the region's left edge, so their targets must sit in the first subnet or group of a row;
     # anything further right would put the path over the shapes in front of it.
     entry_points = set()
@@ -604,7 +704,7 @@ class Canvas:
         return (cx - width / 2, y + (size - height) / 2, width, height)
 
     def path(self, points, kind="inbound", width=1.25):
-        color, dashed, both, _ = LINKS[kind]
+        color, dash, both, _ = LINKS[kind]
         builder = self.slide.shapes.build_freeform(round(points[0][0] * 100), round(points[0][1] * 100),
                                                    scale=EMU / 100)
         builder.add_line_segments([(round(x * 100), round(y * 100)) for x, y in points[1:]], close=False)
@@ -613,8 +713,8 @@ class Canvas:
         shape.shadow.inherit = False
         shape.line.color.rgb = RGBColor.from_string(color)
         shape.line.width = Pt(width)
-        if dashed:
-            shape.line.dash_style = MSO_LINE.DASH
+        if dash:
+            shape.line.dash_style = dash
         ln = shape.line._get_or_add_ln()
         for tag, on in (("a:headEnd", both), ("a:tailEnd", True)):
             if on:
@@ -651,12 +751,17 @@ def elbow(a, b):
 class Layout:
     """Measures and draws one region block; heights depend only on width, so every region lines up."""
 
-    BADGE = 0.15  # PE badge size in inches at scale 1
+    BADGE = 0.15  # badge (PE, WAF) size in inches at scale 1
+    # Room under the VNet and between groups, so links crossing them show as arrows, not just arrowheads.
+    OUTSIDE = 0.18
+    GROUP_GAP = 0.18
 
     def __init__(self, canvas, arch):
         self.c, self.arch, self.k = canvas, arch, canvas.k
         self.rects = {}
         self.parents = {}  # item id -> box of the subnet holding it; routes end at that edge
+        # Link ends keep their name under the icon, so connectors leaving sideways don't cross it.
+        self.linked = {end for link in arch["links"] for end in (link["from"], link["to"])}
 
     # sizes in inches at the current scale
     def s(self, value):
@@ -672,23 +777,40 @@ class Layout:
     def subnet_titles(self, subnet):
         return [f"{subnet['name']}  {subnet_cidr(region, subnet)}" for region in self.arch["regions"]]
 
+    def title_width(self, subnet, width):
+        """Room for the subnet title; a route table icon takes the top right corner."""
+        return width - 0.25 - (self.s(0.13) + 0.04 if subnet["udr"] else 0)
+
     def names(self, kind, suffix=""):
         return [resource_name(self.arch, kind, region) + (f"  {region['cidr']}" if suffix else "")
                 for region in self.arch["regions"]]
 
     # -- measuring -----------------------------------------------------------
-    def natural(self, entry):
+    # inner: a pod inside a node pool, drawn at the group icon size.
+    def natural(self, entry, inner=False):
         k = self.k
         if entry["kind"] == "stack":
             return max(self.natural(part) for part in entry["entries"])
         if entry["kind"] == "group":
             slots = max(max(self.c.width(item["name"], 5.5) for item in entry["items"]) + 0.06, 0.3 * k)
             return max(self.c.width(entry["name"], 6), len(entry["items"]) * slots) + 0.12
+        if entry["kind"] == "cluster":
+            pools = sum(self.natural(pool) for pool in entry["pools"]) + self.s(0.05) * (len(entry["pools"]) - 1)
+            return max(self.c.width(entry["name"], 6.5) + self.s(0.16) + 0.08, pools) + 0.1
         if entry["kind"] == "pool":
-            return max(self.c.width(entry["name"], 5.5), entry["nodes"] * 0.27 * k) + 0.12
+            inside = sum(self.natural(part, True) for part in entry["entries"])
+            return max(self.c.width(entry["name"], 5.5), inside + self.s(0.04) * (len(entry["entries"]) - 1)) + 0.08
+        if inner:
+            return max(min(self.c.width(entry["name"], 5.5), 0.9 * k) + 0.04, self.slot(entry, 0.2))
         return max(min(self.c.width(entry["name"], 6.5), 1.1 * k), 0.4 * k) + 0.1
 
-    def entry_height(self, entry, width):
+    def cluster_title(self, cluster, width):
+        return max(self.s(0.16), self.c.text_height(cluster["name"], 6.5, width - 0.12 - self.s(0.16))) + 0.06
+
+    def pool_title(self, pool, width):
+        return self.c.text_height(pool["name"], 5.5, width - 0.08) + 0.03
+
+    def entry_height(self, entry, width, inner=False):
         k = self.k
         if entry["kind"] == "stack":
             return sum(self.entry_height(part, width) for part in entry["entries"]) + 0.05 * k * (len(entry["entries"]) - 1)
@@ -696,40 +818,62 @@ class Layout:
             slot = width / max(len(entry["items"]), 1)
             label = max(self.label_lines(item["name"], slot, 5.5) for item in entry["items"])
             return self.group_title(entry, width, 6) + self.public(entry) + self.s(0.2) + label + 0.04
+        if entry["kind"] == "cluster":
+            widths = self.split(entry["pools"], width - 0.1, self.s(0.05))
+            return (self.cluster_title(entry, width) + max(self.entry_height(pool, w) for pool, w in zip(entry["pools"], widths))
+                    + 0.05)
         if entry["kind"] == "pool":
-            return self.c.text_height(entry["name"], 5.5, width - 0.08) + self.s(0.2) + 0.04
-        return self.s(0.26) + 0.03 + self.label_lines(entry["name"], width) + (self.s(0.12) if entry["public"] else 0)
+            widths = self.split(entry["entries"], width - 0.08, self.s(0.04), True)
+            return (self.pool_title(entry, width)
+                    + max(self.entry_height(part, w, True) for part, w in zip(entry["entries"], widths)) + 0.04)
+        public = self.s(0.12) if entry["public"] else 0
+        if inner:
+            return self.s(0.2) + 0.03 + self.label_lines(entry["name"], width, 5.5) + public
+        return self.s(0.26) + 0.03 + self.label_lines(entry["name"], width) + public
 
     def slot(self, item, size):
-        """Width one icon needs in a row of equal slots: centred icon, and room for a PE badge on its right."""
-        badge = self.s(self.BADGE) + 0.01 if item["pe"] else 0
-        return self.s(size) + 2 * badge + 0.06
+        """Width one icon needs in a row of equal slots: the icon and its badges, centred together."""
+        return self.s(size) + self.badge_width(item) + 0.06
 
-    def least(self, entry):
+    def least(self, entry, inner=False):
         """Narrowest column that still holds the entry's icons side by side."""
         if entry["kind"] == "stack":
             return max(self.least(part) for part in entry["entries"])
         if entry["kind"] == "group":
             return sum(self.slot(item, 0.2) for item in entry["items"]) + 0.06
+        if entry["kind"] == "cluster":
+            return sum(self.least(pool) for pool in entry["pools"]) + self.s(0.05) * (len(entry["pools"]) - 1) + 0.1
         if entry["kind"] == "pool":
-            return entry["nodes"] * self.s(0.17) + 0.12
-        return self.s(0.26) + 0.06 + (2 * (self.s(self.BADGE) + 0.01) if entry["pe"] else 0)
+            return (sum(self.least(part, True) for part in entry["entries"])
+                    + self.s(0.04) * (len(entry["entries"]) - 1) + 0.08)
+        if inner:
+            return self.slot(entry, 0.2)
+        return self.s(0.26) + 0.06 + self.badge_width(entry)
 
-    def columns(self, subnet, width):
+    def split(self, entries, width, gap, inner=False):
         """Every column gets its least width first; the rest follows the natural (name) widths."""
-        entries = subnet["entries"]
-        room = width - 0.06 * self.k * (len(entries) - 1)
-        least = [self.least(entry) for entry in entries]
+        room = width - gap * (len(entries) - 1)
+        least = [self.least(entry, inner) for entry in entries]
         spare = room - sum(least)
         if spare <= 0:
             return [room * value / sum(least) for value in least]
-        wants = [max(self.natural(entry) - low, 0) for entry, low in zip(entries, least)]
+        wants = [max(self.natural(entry, inner) - low, 0) for entry, low in zip(entries, least)]
         total = sum(wants)
         return [low + (spare * want / total if total else spare / len(entries)) for low, want in zip(least, wants)]
 
-    @staticmethod
-    def single(subnet):
-        return len(subnet["entries"]) == 1 and subnet["entries"][0]["kind"] == "item"
+    def columns(self, subnet, width):
+        return self.split(subnet["entries"], width, 0.06 * self.k)
+
+    def single(self, subnet, width):
+        """One icon with its name beside it; a narrow subnet puts the name under the icon instead."""
+        if len(subnet["entries"]) != 1 or subnet["entries"][0]["kind"] != "item":
+            return False
+        item = subnet["entries"][0]
+        if item.get("id") in self.linked:
+            return False
+        badge = self.badge_width(item)
+        room = width - 0.12 - self.s(0.26) - badge - 0.12
+        return room >= min(self.c.width(item["name"], 6.5) + 0.02, 0.6)
 
     def cramped(self, region, width):
         """True when some icon slot is narrower than its icon; the caller tries a smaller scale or stops."""
@@ -739,35 +883,38 @@ class Layout:
         inner = width - 0.4
         for row in self.arch["rows"]:
             for subnet, sw in zip(row, self.row_widths(row, inner)):
-                if self.single(subnet):
-                    # The name sits beside the icon; keep room for a short word there.
-                    badge = self.s(self.BADGE) + 0.01 if subnet["entries"][0]["pe"] else 0
-                    if sw - 0.12 - self.s(0.26) - badge - 0.12 < 0.35:
-                        return True
-                elif any(tight(entry, w) for entry, w in zip(subnet["entries"], self.columns(subnet, sw - 0.12))):
+                if not self.single(subnet, sw) and any(tight(entry, w) for entry, w in zip(subnet["entries"], self.columns(subnet, sw - 0.12))):
                     return True
         for row in self.group_rows(region):
-            widths = self.row_widths([{"width": len(g["items"])} for g in row], width - 0.24)
-            if any(w / len(group["items"]) < max(self.slot(item, 0.26) for item in group["items"])
-                   for group, w in zip(row, widths)):
+            widths = self.group_widths(row, width - 0.24)
+            if any(slot < self.slot(item, 0.26) for group, w in zip(row, widths)
+                   for item, slot in zip(group["items"], self.item_widths(group, w))):
                 return True
         return False
 
     def subnet_height(self, subnet, width):
         inner = width - 0.12
-        head = self.heading(self.subnet_titles(subnet), 6.5, width - 0.25)
-        if self.single(subnet):
+        head = self.heading(self.subnet_titles(subnet), 6.5, self.title_width(subnet, width))
+        if self.single(subnet, width):
             item = subnet["entries"][0]
-            badge = self.s(self.BADGE) + 0.01 if item["pe"] else 0
+            badge = self.badge_width(item)
             label = self.label_lines(item["name"], inner - self.s(0.26) - badge - 0.12)
             return head + max(self.s(0.26), label) + (self.s(0.12) if item["public"] else 0) + 0.06
         body = max(self.entry_height(entry, w) for entry, w in zip(subnet["entries"], self.columns(subnet, inner)))
         return head + body + 0.05
 
-    def row_widths(self, row, width):
-        gap = 0.06
+    def row_widths(self, row, width, gap=0.06):
         total = sum(subnet["width"] for subnet in row)
         return [(width - gap * (len(row) - 1)) * subnet["width"] / total for subnet in row]
+
+    def group_widths(self, row, width):
+        """Shares follow what each group needs without breaking a word: per icon its slot or its longest word, and
+        room for the group title."""
+        def need(group):
+            icons = sum(self.item_need(item) for item in group["items"])
+            title = max((self.c.width(word, 6.5) for word in group["name"].split()), default=0) + 0.12
+            return max(icons, title)
+        return self.row_widths([{"width": need(group)} for group in row], width, self.GROUP_GAP)
 
     def group_rows(self, region):
         rows = []
@@ -778,21 +925,41 @@ class Layout:
         return rows
 
     def group_title(self, group, width, base):
-        """Title block height; long names wrap, so icons start below the real title."""
-        return self.c.text_height(group["name"], base, width - 0.12) + 0.01
+        """Title block height; long names wrap, so icons start below the real title. No name, no title."""
+        return self.c.text_height(group["name"], base, width - 0.12) + 0.01 if group["name"] else 0.02
 
     def public(self, group):
         return self.s(0.12) if any(item["public"] for item in group["items"]) else 0
 
+    def item_need(self, item):
+        """An icon slot, or the longest word of the name when that is wider."""
+        return max(self.slot(item, 0.26), max(self.c.width(word, 6.5) for word in item["name"].split()) + 0.12)
+
+    def item_widths(self, group, width):
+        """Each icon gets its slot first; the rest goes to the names that want more."""
+        least = [self.slot(item, 0.26) for item in group["items"]]
+        spare = width - sum(least)
+        if spare <= 0:
+            return [width * value / sum(least) for value in least]
+        wants = [self.item_need(item) - low for item, low in zip(group["items"], least)]
+        if sum(wants) <= spare:  # everything fits: share what is left equally
+            return [low + want + (spare - sum(wants)) / len(least) for low, want in zip(least, wants)]
+        return [low + spare * want / sum(wants) for low, want in zip(least, wants)]
+
     def group_height(self, group, width):
-        slot = width / max(len(group["items"]), 1)
-        label = max(self.label_lines(item["name"], slot) for item in group["items"])
+        label = max(self.label_lines(item["name"], slot)
+                    for item, slot in zip(group["items"], self.item_widths(group, width)))
         return self.group_title(group, width, 6.5) + 0.01 + self.public(group) + self.s(0.26) + 0.03 + label + 0.05
+
+    def egress_width(self):
+        """Width of the egress tag at the top right of each block."""
+        out = self.arch["egress"]
+        return self.c.width(out["name"], 6) + 0.14 + 0.06 if out else 0
 
     def tag_below(self, width):
         """Tags move under the region name in every block when one of them doesn't fit beside its name."""
         return any(region["tag"] and self.c.width(region["label"], 8.5) + 0.24 + self.c.width(region["tag"], 6) + 0.14
-                   > width - 0.08 for region in self.arch["regions"])
+                   + self.egress_width() > width - 0.08 for region in self.arch["regions"])
 
     def region_head(self, width):
         return self.c.line_height(8.5) + 0.06 + (self.c.line_height(6) + 0.08 if self.tag_below(width) else 0)
@@ -807,16 +974,23 @@ class Layout:
         vnet = vnet_head + rows + 0.08
         groups = 0
         for row in self.group_rows(region):
-            widths = self.row_widths([{"width": len(g["items"])} for g in row], width - 0.24)
+            widths = self.group_widths(row, width - 0.24)
             groups += max(self.group_height(group, w) for group, w in zip(row, widths)) + 0.06
-        return head + rg_head + vnet + 0.08 + groups + 0.04
+        return head + rg_head + vnet + self.OUTSIDE + groups + 0.04
 
-    def badge(self, icon, top):
-        """PE badge just right of the icon, in the icon row: it touches neither the icon nor the title above.
-        Returns the icon box widened by the badge, so connectors start and end outside both."""
+    def badge_width(self, item):
+        return sum(item.get(flag, False) for flag in BADGES) * (self.s(self.BADGE) + 0.01)
+
+    def badge(self, icon, top, item):
+        """Badges (PE, WAF) just right of the icon, in the icon row: they touch neither the icon nor the title above.
+        Returns the icon box widened by the badges, so connectors start and end outside them."""
         size = self.s(self.BADGE)
-        self.c.icon("private-endpoints", icon[0] + icon[2] + 0.01 + size / 2, top, size)
-        return (icon[0], icon[1], icon[2] + 0.01 + size, icon[3])
+        x, y, w, h = icon
+        for flag, (name, _) in BADGES.items():
+            if item.get(flag):
+                self.c.icon(name, x + w + 0.01 + size / 2, top, size)
+                w += 0.01 + size
+        return (x, y, w, h)
 
     # -- drawing -------------------------------------------------------------
     def draw_item(self, item, cx, y, width, size=0.26, base=6.5, region=None):
@@ -825,9 +999,8 @@ class Layout:
         if item["public"]:
             c.pill(cx - 0.05, y, "Public", PALETTE["public"], filled=True)
             top += self.s(0.12)
-        box = c.icon(item["icon"], cx, top, self.s(size))
-        if item["pe"]:
-            box = self.badge(box, top)
+        box = c.icon(item["icon"], cx - self.badge_width(item) / 2, top, self.s(size))
+        box = self.badge(box, top, item)
         c.text(cx - width / 2, top + self.s(size) + 0.03, width, item["name"], base,
                color=self.c.colors["accent"] if item["proposed"] else None, align=PP_ALIGN.CENTER, source=True)
         if item.get("id"):
@@ -852,36 +1025,61 @@ class Layout:
             if entry.get("id"):
                 self.rects[entry["id"]] = (x, y, width, h)
             return
-        if entry["kind"] == "pool":
+        if entry["kind"] == "cluster":
             h = self.entry_height(entry, width)
-            c.box(x, y, width, h, fill=PALETTE["group"])
-            c.text(x + 0.04, y + 0.01, width - 0.08, entry["name"], 5.5, True, source=True)
-            step = min(self.s(0.27), (width - 0.1) / entry["nodes"])
-            start = x + (width - step * entry["nodes"]) / 2 + step / 2
-            for n in range(entry["nodes"]):
-                c.icon(entry["icon"], start + step * n, y + c.text_height(entry["name"], 5.5, width - 0.08) - 0.01,
-                       self.s(0.17))
+            c.box(x, y, width, h, fill=PALETTE["white"], line=PALETTE["cluster"], width=1.0)
+            size = self.s(0.16)
+            c.icon(entry["icon"], x + 0.05 + size / 2, y + 0.03, size)
+            name_w = width - 0.12 - size
+            c.text(x + 0.09 + size, y + 0.03 + max(0, (size - c.text_height(entry["name"], 6.5, name_w)) / 2), name_w,
+                   entry["name"], 6.5, True, source=True)
+            top = y + self.cluster_title(entry, width)
+            gap = self.s(0.05)
+            px = x + 0.05
+            for pool, pw in zip(entry["pools"], self.split(entry["pools"], width - 0.1, gap)):
+                self.draw_pool(pool, px, top, pw, y + h - 0.05 - top, region)
+                px += pw + gap
+            if entry.get("id"):
+                self.rects[entry["id"]] = (x, y, width, h)
             return
         self.draw_item(entry, x + width / 2, y, width, region=region)
+
+    def draw_pool(self, pool, x, y, w, h, region):
+        """Dashed node pool with its pods side by side (Learn draws pools inside the cluster, pods inside pools)."""
+        c = self.c
+        c.box(x, y, w, h, fill=PALETTE["pool_fill"], line=PALETTE["pool"], width=0.75, dash=MSO_LINE.DASH)
+        c.text(x + 0.04, y + 0.02, w - 0.08, pool["name"], 5.5, True, c.colors["muted"], source=True)
+        top = y + self.pool_title(pool, w)
+        gap = self.s(0.04)
+        ex = x + 0.04
+        for part, pw in zip(pool["entries"], self.split(pool["entries"], w - 0.08, gap, True)):
+            if part["kind"] == "group":
+                self.draw_entry(part, ex, top, pw, region)
+            else:
+                self.draw_item(part, ex + pw / 2, top, pw, 0.2, 5.5)
+            ex += pw + gap
+        if pool.get("id"):
+            self.rects[pool["id"]] = (x, y, w, h)
 
     def draw_subnet(self, subnet, region, x, y, w, h):
         c = self.c
         c.box(x, y, w, h, fill=PALETTE["subnet_fill"], line=PALETTE["subnet"], width=1.0, dash=MSO_LINE.DASH)
         c.icon("subnet", x + 0.1, y + 0.04, self.s(0.13))
+        if subnet["udr"]:
+            c.icon("route-tables", x + w - 0.06 - self.s(0.13) / 2, y + 0.04, self.s(0.13))
         cidr = subnet_cidr(region, subnet)
-        c.text(x + 0.2, y + 0.04, w - 0.25, f"{subnet['name']}  {cidr}", 6.5, True,
+        c.text(x + 0.2, y + 0.04, self.title_width(subnet, w), f"{subnet['name']}  {cidr}", 6.5, True,
                color=c.colors["accent"] if subnet["proposed"] else None, source=True)
         inner_x, inner_w = x + 0.06, w - 0.12
-        top = y + self.heading(self.subnet_titles(subnet), 6.5, w - 0.25)
-        if self.single(subnet):
+        top = y + self.heading(self.subnet_titles(subnet), 6.5, self.title_width(subnet, w))
+        if self.single(subnet, w):
             item = subnet["entries"][0]
             if item["public"]:
                 c.pill(inner_x, top, "Public", PALETTE["public"], filled=True)
                 top += self.s(0.12)
             size = self.s(0.26)
             icon = c.icon(item["icon"], inner_x + size / 2 + 0.04, top, size)
-            if item["pe"]:
-                icon = self.badge(icon, top)
+            icon = self.badge(icon, top, item)
             shift = icon[2] - size  # room the badge takes beside the icon
             label_w = inner_w - size - shift - 0.12
             label_h = c.text_height(item["name"], 6.5, label_w)
@@ -927,6 +1125,8 @@ class Layout:
         vnet_head = self.heading(self.names("vnet", "cidr"), 6.5, vw - 0.3) + 0.02
         vnet_h = vnet_head + sum(row_heights) + 0.06 * (len(row_heights) - 1) + 0.08
         c.box(vx, top, vw, vnet_h, fill=PALETTE["white"], line=PALETTE["vnet"], width=2.0)
+        if self.arch["vnet_id"]:
+            self.rects[self.arch["vnet_id"]] = (vx, top, vw, vnet_h)
         c.icon("virtual-networks", vx + 0.12, top + 0.04, self.s(0.15))
         c.text(vx + 0.24, top + 0.04, vw - 0.3, f"{resource_name(self.arch, 'vnet', region)}  {region['cidr']}", 6.5, True,
                source=True)
@@ -937,18 +1137,20 @@ class Layout:
                 self.draw_subnet(subnet, region, sx, ry, sw, row_h)
                 sx += sw + 0.06
             ry += row_h + 0.06
-        top += vnet_h + 0.08
+        top += vnet_h + self.OUTSIDE
         for row in self.group_rows(region):
-            widths = self.row_widths([{"width": len(g["items"])} for g in row], rg_w - 0.12)
+            widths = self.group_widths(row, rg_w - 0.12)
             row_h = max(self.group_height(group, gw) for group, gw in zip(row, widths))
             gx = rg_x + 0.06
             for group, gw in zip(row, widths):
-                c.box(gx, top, gw, row_h, fill=PALETTE["group"])
-                c.text(gx + 0.06, top + 0.03, gw - 0.12, group["name"], 6.5, True, c.colors["muted"], source=True)
-                slot = gw / len(group["items"])
-                for n, item in enumerate(group["items"]):
-                    self.draw_item(item, gx + slot * (n + 0.5), top + self.group_title(group, gw, 6.5) + 0.01, slot,
+                if group["name"]:  # without a name the services just sit in the RG, as on Learn diagrams
+                    c.box(gx, top, gw, row_h, fill=PALETTE["group"])
+                    c.text(gx + 0.06, top + 0.03, gw - 0.12, group["name"], 6.5, True, c.colors["muted"], source=True)
+                ix = gx
+                for item, slot in zip(group["items"], self.item_widths(group, gw)):
+                    self.draw_item(item, ix + slot / 2, top + self.group_title(group, gw, 6.5) + 0.01, slot,
                                    region=region)
+                    ix += slot
                 for start, end in group["flows"]:
                     a, b = self.rects[start], self.rects[end]
                     c.path(elbow(a, b), FLOW, 1.0)
@@ -957,11 +1159,22 @@ class Layout:
                 for item in group["items"]:
                     if item.get("id"):
                         self.parents[item["id"]] = (gx, top, gw, row_h)
-                gx += gw + 0.06
+                gx += gw + self.GROUP_GAP
             top += row_h + 0.06
-        for link in self.arch["links"]:
+        for link in self.arch["links"] + [dict(link, type="telemetry") for link in self.arch["collect"]]:
             if link["from"] in self.rects and link["to"] in self.rects:
                 c.path(elbow(self.rects[link["from"]], self.rects[link["to"]]), link["type"])
+        # Egress: out of the subnet's right edge, up the margin between the VNet and RG borders, into a tag at the
+        # block's top right, so outbound visibly leaves the region through that subnet.
+        out = self.arch["egress"]
+        if out and out["from"] in self.rects:
+            hx, hy, hw, _ = self.parents.get(out["from"], self.rects[out["from"]])
+            icon = self.rects[out["from"]]
+            lane = vx + vw + 0.03
+            tag_w = c.width(out["name"], 6) + 0.14
+            c.pill(x + w - 0.03 - tag_w, y + 0.04, out["name"], PALETTE["egress"], source=True)
+            cy = icon[1] + icon[3] / 2
+            c.path([(hx + hw + 0.02, cy), (lane, cy), (lane, y + 0.04 + c.line_height(6) + 0.06)], "outbound")
         return dict(self.rects), dict(self.parents)
 
 
@@ -986,16 +1199,22 @@ def legend(c, arch, used, items, x=0.0, y=0.0, draw=True):
             c.path([(cursor, y + 0.09), (cursor + 0.25 * c.k, y + 0.09)], kind, 1.0)
             c.text(cursor + 0.28 * c.k, y + 0.02, label_w, LINKS[kind][3], 6.5)
         cursor += 0.32 * c.k + label_w
-    if any(item["public"] for item in items):
+    if any(item.get("public") for item in items):
         pill_w = c.width("Public", 6) + 0.14
         if draw:
             c.pill(cursor, y + 0.02, "Public", PALETTE["public"], filled=True)
         cursor += pill_w + 0.08
-    if any(item["pe"] for item in items):
+    for flag, (name, label) in BADGES.items():
+        if any(item.get(flag) for item in items):
+            if draw:
+                c.icon(name, cursor + 0.08, y + 0.01, 0.15 * c.k)
+                c.text(cursor + 0.18 * c.k, y + 0.02, c.width(label, 6.5) + 0.04, label, 6.5)
+            cursor += 0.22 * c.k + c.width(label, 6.5) + 0.08
+    if any(item.get("udr") for item in items):
         if draw:
-            c.icon("private-endpoints", cursor + 0.08, y + 0.01, 0.15 * c.k)
-            c.text(cursor + 0.18 * c.k, y + 0.02, c.width("PE", 6.5) + 0.04, "PE", 6.5)
-        cursor += 0.22 * c.k + c.width("PE", 6.5) + 0.08
+            c.icon("route-tables", cursor + 0.08, y + 0.01, 0.15 * c.k)
+            c.text(cursor + 0.18 * c.k, y + 0.02, c.width("UDR", 6.5) + 0.04, "UDR", 6.5)
+        cursor += 0.22 * c.k + c.width("UDR", 6.5) + 0.08
     if any(item.get("proposed") for item in items):
         text = "파란 글자=제안"
         if draw:
@@ -1006,7 +1225,8 @@ def legend(c, arch, used, items, x=0.0, y=0.0, draw=True):
 
 def global_item_width(c, item):
     """Advance for one Global item (icon, name, optional Public tag, gap); drawing and measuring share it."""
-    width = 0.4 * c.k + c.width(item["name"], 7) + 0.04 + 0.25 * c.k + (c.k * Layout.BADGE + 0.02 if item["pe"] else 0)
+    badges = sum(item[flag] for flag in BADGES)
+    width = 0.4 * c.k + c.width(item["name"], 7) + 0.04 + 0.25 * c.k + badges * (c.k * Layout.BADGE + 0.02)
     return width + (c.width("Public", 6) + 0.18 if item["public"] else 0)
 
 
@@ -1016,11 +1236,11 @@ def global_width(c, arch):
 
 def region_items(arch, region):
     """Subnets, groups and items one region block draws (groups with `only` appear only in their regions)."""
-    items = []
+    items = [{"kind": "vnet", "id": arch["vnet_id"]}] if arch["vnet_id"] else []
     for row in arch["rows"]:
         for subnet in row:
             items.append(subnet)
-            items += [entry for entry in _walk_items(subnet["entries"]) if entry["kind"] in ("item", "group")]
+            items += [entry for entry in _walk_items(subnet["entries"]) if entry["kind"] != "stack"]
     for row in arch["groups"]:
         for group in row:
             if not group["only"] or region["id"] in group["only"]:
@@ -1048,15 +1268,20 @@ def source_texts(arch):
     for row in arch["rows"]:
         for subnet in row:
             yield subnet["name"]
-            yield from (entry["name"] for entry in _walk_items(subnet["entries"]) if entry["kind"] in ("group", "pool"))
-    yield from (group["name"] for row in arch["groups"] for group in row)
+            yield from (entry["name"] for entry in _walk_items(subnet["entries"])
+                        if entry["kind"] in ("group", "cluster", "pool"))
+    yield from (group["name"] for row in arch["groups"] for group in row if group["name"])
+    if arch["egress"]:
+        yield arch["egress"]["name"]
 
 
 def icon_names(arch):
     names = {item["icon"] for item in _all_items(arch)}
     for row in arch["rows"]:
         for subnet in row:
-            names.update(entry["icon"] for entry in _walk_items(subnet["entries"]) if entry["kind"] == "pool")
+            names.update(entry["icon"] for entry in _walk_items(subnet["entries"]) if entry["kind"] == "cluster")
+            if subnet["udr"]:
+                names.add("route-tables")
     return names
 
 
@@ -1087,7 +1312,16 @@ def render(painter, slide, spec, box):
     used |= {link["type"] for link in arch["links"] if any(link["from"] in seen and link["to"] in seen for seen in ids)}
     if any(item["kind"] == "group" and item.get("flows") for items in visible for item in items):
         used.add(FLOW)
-    shown = list(arch["global"]) + [item for items in visible for item in items if item["kind"] == "item"]
+    if arch["egress"] and any(arch["egress"]["from"] in seen for seen in ids):
+        used.add("outbound")
+    # Collected paths: the target's region draws its own link; other regions need it drawn too to have a path.
+    drawn_regions = {region["id"] for region in regions}
+    gathers = [(c, source) for c in arch["collect"] if c["region"] in drawn_regions
+               for source in regions if c["from"] in ids[regions.index(source)]]
+    if gathers:
+        used.add("telemetry")
+    below = [(c, source) for c, source in gathers if source["id"] != c["region"]]
+    shown = list(arch["global"]) + [item for items in visible for item in items if item["kind"] in ("item", "subnet")]
     ceiling = SCALE.get(len(regions), 1.0)
     # Start from the size the region count allows and step down to the base size before giving up.
     for k in sorted({ceiling, *(step for step in (1.25, 1.15, 1.1, 1.05, 1.0) if step <= ceiling)}, reverse=True):
@@ -1105,7 +1339,8 @@ def render(painter, slide, spec, box):
         col_w = (w - inset - gap * (len(regions) - 1)) / len(regions)
         heights = [layout.block_height(region, col_w) for region in regions]
         block_h = max(heights)
-        needed = (top - y) + outer + block_h + (0.08 if outer else 0)
+        under = LANE * len(below) + 0.06 if below else 0
+        needed = (top - y) + outer + block_h + under + (0.08 if outer else 0)
         wide = max(global_width(canvas, arch) if strip_h else 0, legend_w + 0.16)
         cramped = any(layout.cramped(region, col_w) for region in regions)
         if needed <= h + 0.01 and wide <= w + 0.01 and not cramped:
@@ -1131,9 +1366,8 @@ def render(painter, slide, spec, box):
             width = canvas.width(item["name"], 7) + 0.04
             icon = canvas.icon(item["icon"], cursor + 0.15 * k, mid - 0.13 * k, 0.26 * k)
             name_x = cursor + 0.32 * k
-            if item["pe"]:
-                layout.badge(icon, mid - 0.13 * k)
-                name_x += k * Layout.BADGE + 0.02
+            layout.badge(icon, mid - 0.13 * k, item)
+            name_x += sum(item[flag] for flag in BADGES) * (k * Layout.BADGE + 0.02)
             canvas.text(name_x, mid - canvas.line_height(7) / 2, width, item["name"], 7, True,
                         canvas.colors["accent"] if item["proposed"] else None, source=True)
             if item["public"]:
@@ -1145,7 +1379,7 @@ def render(painter, slide, spec, box):
         if inline:
             legend(canvas, arch, used, shown, x + w - legend_w - 0.08, mid - (canvas.line_height(6.5) + 0.06) / 2)
     if outer:
-        canvas.box(x, top, w, outer + block_h + 0.08, fill=PALETTE["sub_fill"])
+        canvas.box(x, top, w, outer + block_h + under + 0.08, fill=PALETTE["sub_fill"])
         # Inset past the first region's route edge so the incoming path doesn't cross the icon.
         canvas.icon("subscriptions", x + 0.24, top + 0.04, 0.17 * k)
         canvas.text(x + 0.38, top + 0.05, w - 0.5, arch["subscription"], 7.5, True, source=True)
@@ -1180,6 +1414,25 @@ def render(painter, slide, spec, box):
                 canvas.path([(start, sy0 + sh0 + 0.02), (start, lane_y), (edge, lane_y), (edge, ty),
                              (holder[0] - 0.02, ty)], route["type"])
         lane_base += max(len(lefts), len(rights))
+
+    # Collected paths: down out of each region, along a lane under the blocks, up into the one central place.
+    # Arrivals spread across the target's bottom edge, in the order their sources sit left to right.
+    rects_of = {region["id"]: rects for region, _, rects, _ in region_rects}
+    block_bottom = top + outer + block_h
+    arrivals = {}
+    for c, source in below:
+        arrivals.setdefault((c["region"], c["to"]), []).append((c, source))
+    lane = 0
+    for (region_id, target_id), group in arrivals.items():
+        tx, ty, tw, th = rects_of[region_id][target_id]
+        group.sort(key=lambda pair: rects_of[pair[1]["id"]][pair[0]["from"]][0])
+        for n, (c, source) in enumerate(group):
+            sx, sy, sw, sh = rects_of[source["id"]][c["from"]]
+            lane_y = block_bottom + 0.04 + LANE * lane
+            ex = tx + tw * (n + 1) / (len(group) + 1)
+            canvas.path([(sx + sw / 2, sy + sh + 0.02), (sx + sw / 2, lane_y), (ex, lane_y), (ex, ty + th + 0.02)],
+                        "telemetry")
+            lane += 1
     return canvas.sources
 
 
