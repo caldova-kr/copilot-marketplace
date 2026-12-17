@@ -39,11 +39,13 @@ class DiagramTest(DeckCase):
         deck = model.load_deck(path)
         out = build.build(deck, path, self.dir / "out" / "demo.pptx")
         with zipfile.ZipFile(out) as package:
-            self.assertTrue(any(name.endswith(".svg") for name in package.namelist()))
+            svgs = {package.read(name) for name in package.namelist() if name.endswith(".svg")}
+        self.assertEqual({b'viewBox="0 0 18 12"' in svg or b'viewBox="0 0 13 50"' in svg for svg in svgs}, {True})
+        self.assertEqual(len(svgs), 2)  # both folder icons, each embedded once
         self.assertEqual([f for f in check_pptx.check(out, deck) if f.level == "error"], [])
         self.assertEqual(pull.roundtrip(out, deck), [])
 
-    def test_overlaps_are_checked_except_a_badge_on_its_icon(self):
+    def test_diagram_overlaps_are_checked(self):
         path = self.deck(copy.deepcopy(ARCHITECTURE))
         deck = model.load_deck(path)
 
@@ -53,19 +55,24 @@ class DiagramTest(DeckCase):
             prs = Presentation(str(out))
             slide = next(slide for slide in prs.slides if any(shape.name == "dgm:title" for shape in slide.shapes))
             shapes = list(slide.shapes)
-            first = next(shape for shape in shapes if mover(shape.name))
-            second = next(shape for shape in shapes if target_of(shape.name, first.name))
+            first = next(shape for shape in shapes if mover(shape))
+            second = next(shape for shape in shapes if target_of(shape, first.name))
             first.left, first.top = second.left, second.top
             prs.save(str(out))
             pair = {first.name, second.name}
-            return [f for f in check_pptx.check(out, deck) if f.rule == "overlap"
-                    and f"dgm:{f.field}" in pair and any(f"'{name}'" in f.message for name in pair)]
+            # The finding must name exactly the moved pair: its own field and the other shape in the message.
+            return [f for f in check_pptx.check(out, deck) if f.rule == "overlap" and f"dgm:{f.field}" in pair
+                    and f"'{(pair - {f'dgm:{f.field}'}).pop()}'" in f.message]
 
-        label = lambda name: name.startswith("dgm:_diagram.t")
-        badge = lambda name: re.fullmatch(r"dgm:_diagram\.b\d+", name) is not None
-        self.assertTrue(moved(label, lambda name, _: name == "dgm:title"))  # over the slide title
-        self.assertTrue(moved(label, lambda name, first: label(name) and name != first))  # label on label
-        self.assertTrue(moved(badge, lambda name, _: label(name)))  # a badge away from its own icon
+        def label(shape):
+            return shape.name.startswith("dgm:_diagram.t")
+
+        def icon(shape):  # without icon files each icon is a small box with letters
+            return re.fullmatch(r"dgm:_diagram\.\d+", shape.name) and shape.has_text_frame and shape.text_frame.text
+
+        self.assertTrue(moved(label, lambda shape, _: shape.name == "dgm:title"))  # over the slide title
+        self.assertTrue(moved(label, lambda shape, first: label(shape) and shape.name != first))  # label on label
+        self.assertTrue(moved(icon, lambda shape, _: label(shape)))  # an icon over a label
 
     def test_invalid_network_or_reference_is_a_deck_error(self):
         broken = copy.deepcopy(ARCHITECTURE)
@@ -162,8 +169,45 @@ class DiagramTest(DeckCase):
         stray = slide.shapes.add_textbox(0, 0, 914400, 228600)
         stray.name, stray.text_frame.text = "other:_diagram.t1", "복사된 글자"
         prs.save(str(out))
-        diagram_changes = [c for c in pull.diff(out, deck, self.dir) if c.field.startswith("diagram")]
-        self.assertNotIn("복사된 글자", [c.after for c in diagram_changes])
+        diagram_changes = [(c.kind, c.before, c.after) for c in pull.diff(out, deck, self.dir)
+                           if c.field.startswith("diagram")]
+        self.assertNotIn("복사된 글자", [after for _, _, after in diagram_changes])
+        for kept in (("changed", "Event Hubs", "Event Hubs Premium"), ("removed", "Storage", ""),
+                     ("changed", "Query", "Consumer"), ("changed", "Consumer", "Query")):
+            self.assertIn(kept, diagram_changes)
+
+    def test_pull_treats_an_earlier_copy_as_added(self):
+        path = self.deck(copy.deepcopy(ARCHITECTURE))
+        deck = model.load_deck(path)
+        out = build.build(deck, path, self.dir / "out" / "demo.pptx")
+        prs = Presentation(str(out))
+        slide = next(slide for slide in prs.slides if any(shape.name.startswith("dgm:_diagram.t") for shape in slide.shapes))
+        original = next(shape for shape in slide.shapes if shape.has_text_frame and shape.text_frame.text == "Event Hubs")
+        copy_ = copy.deepcopy(original._element)
+        original._element.addprevious(copy_)  # the copy comes first in shape order, as after a paste and reorder
+        copy_.xpath(".//a:t")[0].text = "Event Hubs 복사"
+        prs.save(str(out))
+        changes = [(c.kind, c.before, c.after) for c in pull.diff(out, deck, self.dir) if c.field.startswith("diagram")]
+        self.assertEqual(changes, [("added", "", "Event Hubs 복사")])
+
+    def test_global_private_endpoint_gets_its_badge(self):
+        architecture = copy.deepcopy(ARCHITECTURE)
+        architecture["global"].append({"id": "dns", "icon": "dns", "name": "Azure DNS", "pe": True})
+        architecture["vnet"]["rows"][1][1]["items"][0]["pe"] = True  # single-item subnet: name moves past the badge
+        path = self.deck(architecture)
+        deck = model.load_deck(path)
+        out = build.build(deck, path, self.dir / "out" / "demo.pptx")
+        self.assertEqual([f for f in check_pptx.check(out, deck) if f.level == "error"], [])
+        # Without icon files every icon is a letter box; the PE badge reads "PE".
+        texts = [shape.text_frame.text for slide in Presentation(str(out)).slides for shape in slide.shapes
+                 if shape.has_text_frame]
+        with_badge = copy.deepcopy(architecture)
+        with_badge["global"][-1]["pe"] = False
+        path = self.deck(with_badge)
+        plain = build.build(model.load_deck(path), path, self.dir / "out" / "plain.pptx")
+        plain_texts = [shape.text_frame.text for slide in Presentation(str(plain)).slides for shape in slide.shapes
+                       if shape.has_text_frame]
+        self.assertEqual(texts.count("PE"), plain_texts.count("PE") + 1)
 
     def test_legend_is_drawn_without_global_strip(self):
         architecture = copy.deepcopy(ARCHITECTURE)

@@ -83,9 +83,11 @@ def _diagram_changes(slide, sid, spec, deck, base):
         if not shown:
             changes.append(Change(sid, field, before, "", "removed"))
             continue
-        if shown[0] != before:
-            changes.append(Change(sid, field, before, shown[0], "changed"))
-        changes += [Change(sid, field, "", extra, "added") for extra in shown[1:]]  # PowerPoint copies keep names
+        # PowerPoint copies keep the name; the one still showing the source text is the original, whatever the order.
+        original = shown.pop(shown.index(before)) if before in shown else shown.pop(0)
+        if original != before:
+            changes.append(Change(sid, field, before, original, "changed"))
+        changes += [Change(sid, field, "", extra, "added") for extra in shown]
     changes += [Change(sid, field, "", text, "added") for number in sorted(actual) for text in actual[number]]
     return changes
 

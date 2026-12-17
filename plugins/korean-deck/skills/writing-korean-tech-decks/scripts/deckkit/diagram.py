@@ -480,7 +480,7 @@ class Icons:
 class Canvas:
     def __init__(self, slide, sid, theme, icons, scale):
         self.slide, self.sid, self.theme, self.icons, self.k = slide, sid, theme, icons, scale
-        self.count = self.source_count = self.last_icon = 0
+        self.count = self.source_count = 0
         self.font = theme["font"]
         self.colors = INK
         self.sources = []
@@ -570,19 +570,10 @@ class Canvas:
         self.text(x, y + 0.02, w, text, 6, True, "FFFFFF" if filled else color, PP_ALIGN.CENTER, source=source)
         return w
 
-    def mark(self, shape, badge):
-        if badge:
-            shape.name = f"{self.sid}:{FIELD}.b{self.last_icon}"
-        else:
-            self.last_icon = self.count
-
-    def icon(self, name, cx, y, size, badge=False):
-        """badge: a small mark on the corner of the icon drawn just before it, named `_diagram.b<that icon's n>` so
-        the deck check allows only that pair to overlap."""
+    def icon(self, name, cx, y, size):
         path = self.icons.find(name)
         if path is None:  # readable stand-in until the official icon folder is set
             shape = self.box(cx - size / 2, y, size, size, fill=PALETTE["white"], line=self.colors["accent"], width=0.75)
-            self.mark(shape, badge)
             frame = shape.text_frame
             frame.margin_left = frame.margin_right = frame.margin_top = frame.margin_bottom = 0
             frame.vertical_anchor = MSO_ANCHOR.MIDDLE
@@ -600,7 +591,6 @@ class Canvas:
             # 256 px tall keeps the rounding of the ratio well inside the deck check's 2 % image-ratio limit.
             io.BytesIO(_png(min(1024, max(1, round(256 * width / height))), 256)), self.emu(cx - width / 2),
             self.emu(y + (size - height) / 2), self.emu(width), self.emu(height)))
-        self.mark(picture, badge)
         part = self.icons.parts.get(path)
         package = self.slide.part.package
         if part is None or part.package is not package:
@@ -716,7 +706,7 @@ class Layout:
             return len(entry["items"]) * (self.s(0.2) + 0.06) + 0.06
         if entry["kind"] == "pool":
             return entry["nodes"] * self.s(0.17) + 0.12
-        return self.s(0.26) + 0.06
+        return self.s(0.26) + 0.06 + (2 * (self.s(self.BADGE) + 0.01) if entry["pe"] else 0)
 
     def columns(self, subnet, width):
         """Every column gets its least width first; the rest follows the natural (name) widths."""
@@ -744,7 +734,8 @@ class Layout:
             for subnet, sw in zip(row, self.row_widths(row, inner)):
                 if self.single(subnet):
                     # The name sits beside the icon; keep room for a short word there.
-                    if sw - 0.12 - self.s(0.26) - 0.12 < 0.35:
+                    badge = self.s(self.BADGE) + 0.01 if subnet["entries"][0]["pe"] else 0
+                    if sw - 0.12 - self.s(0.26) - badge - 0.12 < 0.35:
                         return True
                 elif any(tight(entry, w) for entry, w in zip(subnet["entries"], self.columns(subnet, sw - 0.12))):
                     return True
@@ -759,7 +750,8 @@ class Layout:
         head = self.heading(self.subnet_titles(subnet), 6.5, width - 0.25)
         if self.single(subnet):
             item = subnet["entries"][0]
-            label = self.label_lines(item["name"], inner - self.s(0.26) - 0.12)
+            badge = self.s(self.BADGE) + 0.01 if item["pe"] else 0
+            label = self.label_lines(item["name"], inner - self.s(0.26) - badge - 0.12)
             return head + max(self.s(0.26), label) + (self.s(0.12) if item["public"] else 0) + 0.06
         body = max(self.entry_height(entry, w) for entry, w in zip(subnet["entries"], self.columns(subnet, inner)))
         return head + body + 0.05
@@ -811,6 +803,15 @@ class Layout:
             groups += max(self.group_height(group, w) for group, w in zip(row, widths)) + 0.06
         return head + rg_head + vnet + 0.08 + groups + 0.04
 
+    BADGE = 0.15
+
+    def badge(self, icon, top):
+        """PE badge just right of the icon, in the icon row: it touches neither the icon nor the title above.
+        Returns the icon box widened by the badge, so connectors start and end outside both."""
+        size = self.s(self.BADGE)
+        self.c.icon("private-endpoints", icon[0] + icon[2] + 0.01 + size / 2, top, size)
+        return (icon[0], icon[1], icon[2] + 0.01 + size, icon[3])
+
     # -- drawing -------------------------------------------------------------
     def draw_item(self, item, cx, y, width, size=0.26, base=6.5, region=None):
         c = self.c
@@ -820,8 +821,7 @@ class Layout:
             top += self.s(0.12)
         box = c.icon(item["icon"], cx, top, self.s(size))
         if item["pe"]:
-            # The badge stays inside the icon row so it never reaches the title above.
-            c.icon("private-endpoints", box[0] + box[2] + self.s(0.02), top, self.s(0.15), badge=True)
+            box = self.badge(box, top)
         c.text(cx - width / 2, top + self.s(size) + 0.03, width, item["name"], base,
                color=self.c.colors["accent"] if item["proposed"] else None, align=PP_ALIGN.CENTER, source=True)
         if item.get("id"):
@@ -875,10 +875,11 @@ class Layout:
             size = self.s(0.26)
             icon = c.icon(item["icon"], inner_x + size / 2 + 0.04, top, size)
             if item["pe"]:
-                c.icon("private-endpoints", icon[0] + icon[2] + self.s(0.02), top, self.s(0.15), badge=True)
-            label_w = inner_w - size - 0.12
+                icon = self.badge(icon, top)
+            shift = icon[2] - size  # room the badge takes beside the icon
+            label_w = inner_w - size - shift - 0.12
             label_h = c.text_height(item["name"], 6.5, label_w)
-            c.text(inner_x + size + 0.1, top + max(0, (size - label_h) / 2), label_w, item["name"], 6.5,
+            c.text(inner_x + size + shift + 0.1, top + max(0, (size - label_h) / 2), label_w, item["name"], 6.5,
                    color=c.colors["accent"] if item["proposed"] else None, source=True)
             if item.get("id"):
                 self.rects[item["id"]] = icon
@@ -999,7 +1000,7 @@ def legend(c, arch, used, items, x=0.0, y=0.0, draw=True):
 
 def global_item_width(c, item):
     """Advance for one Global item (icon, name, optional Public tag, gap); drawing and measuring share it."""
-    width = 0.4 * c.k + c.width(item["name"], 7) + 0.04 + 0.25 * c.k
+    width = 0.4 * c.k + c.width(item["name"], 7) + 0.04 + 0.25 * c.k + (c.k * Layout.BADGE + 0.02 if item["pe"] else 0)
     return width + (c.width("Public", 6) + 0.18 if item["public"] else 0)
 
 
@@ -1123,10 +1124,14 @@ def render(painter, slide, spec, box):
         for item in arch["global"]:
             width = canvas.width(item["name"], 7) + 0.04
             icon = canvas.icon(item["icon"], cursor + 0.15 * k, mid - 0.13 * k, 0.26 * k)
-            canvas.text(cursor + 0.32 * k, mid - canvas.line_height(7) / 2, width, item["name"], 7, True,
+            name_x = cursor + 0.32 * k
+            if item["pe"]:
+                layout.badge(icon, mid - 0.13 * k)
+                name_x += k * Layout.BADGE + 0.02
+            canvas.text(name_x, mid - canvas.line_height(7) / 2, width, item["name"], 7, True,
                         canvas.colors["accent"] if item["proposed"] else None, source=True)
             if item["public"]:
-                canvas.pill(cursor + 0.32 * k + width + 0.04, mid - canvas.line_height(6) / 2 - 0.02, "Public",
+                canvas.pill(name_x + width + 0.04, mid - canvas.line_height(6) / 2 - 0.02, "Public",
                             PALETTE["public"], filled=True)
             if item.get("id"):
                 globals_[item["id"]] = icon

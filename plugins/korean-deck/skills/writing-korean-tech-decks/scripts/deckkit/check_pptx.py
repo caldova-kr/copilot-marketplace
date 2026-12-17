@@ -339,25 +339,12 @@ def check(pptx_path: Path, deck=None) -> list:
         for index, (slide_id, field, box, _) in enumerate(placed):
             left, top, width, height = box
             for _, other_field, other, other_name in placed[:index]:
-                # A diagram badge sits on its own icon's corner on purpose; every other pair, inside the diagram or
-                # against the rest of the slide, is still checked.
-                if _badge_on_icon(field, other_field):
-                    continue
                 other_left, other_top, other_width, other_height = other
                 overlap_x = min(left + width, other_left + other_width) - max(left, other_left)
                 overlap_y = min(top + height, other_top + other_height) - max(top, other_top)
                 if overlap_x > MIN_OVERLAP and overlap_y > MIN_OVERLAP:
                     add("error", "overlap", slide_id, field, f"'{other_name}'와 겹칩니다.")
     return findings
-
-
-def _badge_on_icon(first: str, second: str) -> bool:
-    """True for a diagram badge `_diagram.b<n>` and its icon `_diagram.<n>`, in either order."""
-    for badge, icon in ((first, second), (second, first)):
-        number = icon[len("_diagram."):] if icon.startswith("_diagram.") else ""
-        if number.isdigit() and badge == f"_diagram.b{number}":
-            return True
-    return False
 
 
 def _style_size(container, level):
