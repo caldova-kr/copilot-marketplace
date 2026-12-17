@@ -79,6 +79,8 @@ description: Drafts release notes from merged pull requests grouped by change ty
 
 ## 2. 템플릿 복사하기
 
+템플릿을 채운 완성 예시는 [labs/example](labs/example/)입니다. 폴더 구성, `plugin.json`, README의 절, 스킬 `description`, `evals.json`, 카탈로그 항목을 이 예제와 비교하며 작성하세요.
+
 저장소 루트에서 새 브랜치를 만들고 다음 예시의 `my-plugin`, `my-skill`을 원하는 이름으로 바꿔 실행하세요. 기존 경로를 덮어쓰지 않도록 먼저 확인합니다. 실험용이면 `plugins` 대신 `labs`를 씁니다.
 
 **Windows (PowerShell)**
