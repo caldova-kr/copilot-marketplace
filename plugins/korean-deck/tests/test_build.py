@@ -17,6 +17,7 @@ class BuildTest(DeckCase):
         path = self.write(deck)
         loaded = model.load_deck(path)
         out = self.dir / "out" / "결과 덱.pptx"
+        out.unlink(missing_ok=True)  # each build must write its own file
         build.build(loaded, path, out)
         return loaded, out
 

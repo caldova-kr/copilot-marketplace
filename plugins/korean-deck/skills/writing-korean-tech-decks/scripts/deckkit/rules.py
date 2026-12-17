@@ -34,7 +34,8 @@ CHECKS = {
 
 
 def _rule_file(path: Path):
-    data = read_yaml(path) or {}
+    data = read_yaml(path)
+    data = {} if data is None else data  # an empty file is fine; an empty list is not a mapping
     if not isinstance(data, dict):
         raise DeckError(f"{path}: rules, glossary, term_sets 매핑이 필요합니다.")
     for key in ("rules", "glossary", "term_sets"):

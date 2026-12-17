@@ -1,6 +1,6 @@
 import re
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, unquote
 
 from pptx.parts.image import Image
 
@@ -30,7 +30,8 @@ def _title_width(text: str) -> float:
     return sum(1 if ord(char) >= 0x2E80 else 0.55 for char in text if not char.isspace())
 
 def _internal(url: str) -> bool:
-    host = (urlsplit(url).hostname or "").lower().rstrip(".")
+    # Decode %xx first so an encoded host such as %65ng.ms is still recognized.
+    host = unquote(urlsplit(url).hostname or "").lower().rstrip(".")
     return host == "eng.ms" or host.endswith(".eng.ms")
 
 

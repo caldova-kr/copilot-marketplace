@@ -7,7 +7,8 @@ Optional helper. Needs `pip install playwright` and an installed Microsoft Edge 
         --highlight "sentence to box" [--highlight ...] [--width 1000] [--channel msedge|chrome]
 
 The capture spans from the block containing --start to the block containing --end. Cookie banners,
-headers and fixed bars are hidden. Each --highlight prints a box as fractions of the image.
+headers and fixed bars are hidden. Each --highlight found inside the capture prints a box as fractions of the image; one that is missing
+or outside is reported on stderr and left out, and the capture still succeeds.
 """
 import argparse
 import json

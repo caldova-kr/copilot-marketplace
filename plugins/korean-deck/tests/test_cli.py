@@ -72,13 +72,13 @@ class CliTest(DeckCase):
                 path = self.write(base_deck(points("s01", "주요 기능"), theme=[]), name=name)
             else:
                 path.write_text(text, encoding="utf-8")
-            code, _, err = self.run_cli("check", path)
+            code, out, err = self.run_cli("check", path)
             self.assertEqual(code, 2)
-            self.assertNotIn("Traceback", err)
+            self.assertNotIn("Traceback", out + err)
         (self.dir / "blocker").write_text("file", encoding="utf-8")
-        code, _, err = self.run_cli("new", self.dir / "blocker" / "sub")
+        code, out, err = self.run_cli("new", self.dir / "blocker" / "sub")
         self.assertEqual(code, 2)
-        self.assertNotIn("Traceback", err)
+        self.assertNotIn("Traceback", out + err)
         with mock.patch.object(cli.render, "find_soffice", return_value="soffice"), \
                 mock.patch.object(cli.render, "to_pdf", side_effect=subprocess.TimeoutExpired("soffice", 300)):
             self.assertEqual(cli.main(["render", str(self.dir / "x.pptx")]), 2)
