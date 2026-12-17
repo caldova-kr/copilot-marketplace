@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 
 import yaml
 
-SLIDE_KINDS = ("cover", "section", "points", "cards", "compare", "steps", "image", "table", "code")
+SLIDE_KINDS = ("cover", "section", "points", "cards", "compare", "steps", "image", "table", "code", "diagram")
 LANGUAGES = ("ko", "en")
 ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 
@@ -193,6 +193,10 @@ def _validate_slide(slide, where, errors):
                     if len(rows[index]) != len(table["header"]):
                         errors.append(f"{where}.table.rows[{index}]: 열 수가 header와 다릅니다. "
                                       "쉼표가 들어간 값(1,024 등)은 따옴표로 감싸세요.")
+    elif kind == "diagram":
+        slide["diagram"] = _text(slide.get("diagram"), f"{where}.diagram", errors)
+        if "regions" in slide:
+            slide["regions"] = _texts(slide["regions"], f"{where}.regions", errors)
     elif kind == "code" and "panels" in slide:
         panels = slide.get("panels")
         if not isinstance(panels, list) or len(panels) != 2:
@@ -307,6 +311,12 @@ def load_deck(path: Path) -> dict:
             seen.add(slide_id)
             where = f"slides[{slide_id}]"
         _validate_slide(slide, where, errors)
+        if slide.get("kind") == "diagram" and slide.get("diagram"):
+            from . import diagram  # imported late: diagram builds on this module
+            try:
+                diagram.load(path.resolve().parent / slide["diagram"])
+            except DeckError as error:
+                errors.extend(f"{where}.diagram: {message}" for message in error.messages)
     if errors:
         raise DeckError([f"{path}: {message}" for message in errors])
     return deck

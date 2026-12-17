@@ -243,6 +243,8 @@ def check(pptx_path: Path, deck=None) -> list:
         for shape, box, (width, height), bounds, (shown_width, shown_height) in _walk(slide.shapes):
             parts = split_name(shape.name)
             slide_id, field = parts if parts else (f"slide{number}", shape.name)
+            # Diagram shapes overlap on purpose (containers, badges) and use meaning colors and their own sizes.
+            drawn = field.startswith("_diagram.")
             left, top = box[0], box[1]
             if (left < -TOLERANCE or top < -TOLERANCE or left + box[2] > prs.slide_width + TOLERANCE
                     or top + box[3] > prs.slide_height + TOLERANCE):
@@ -259,9 +261,10 @@ def check(pptx_path: Path, deck=None) -> list:
                     add("error", "image-cropped", slide_id, field, "이미지가 모두 잘려 보이지 않습니다.", "자르기를 되돌리거나 이미지 삭제")
                 elif shown_height and abs((shown_width / shown_height) / (visible_width / visible_height) - 1) > 0.02:
                     add("error", "image-distorted", slide_id, field, "이미지 가로세로 비율이 원본과 다릅니다.", "원본 비율로 다시 넣기")
-                placed.append((slide_id, field, box, shape.name))
+                if not drawn:
+                    placed.append((slide_id, field, box, shape.name))
 
-            if contract:
+            if contract and not drawn:
                 for value, text_color in _colors(shape._element, scheme):
                     code = field == "code" or field.endswith(".code")  # syntax colors are the exception
                     if text_color and value not in contract["colors"] and not code:
@@ -278,7 +281,7 @@ def check(pptx_path: Path, deck=None) -> list:
                 # Code may hold masked values such as "xxxx" on purpose.
                 if PROMPT.search(text) and not (field == "code" or field.endswith(".code")):
                     add("error", "placeholder-text", slide_id, field, f"자리표시자 안내 문구가 남아 있습니다: {text[:30]}")
-                if contract:
+                if contract and not drawn:
                     for paragraph in frame.paragraphs:
                         for run in paragraph.runs:
                             if not run.text.strip():
@@ -313,7 +316,7 @@ def check(pptx_path: Path, deck=None) -> list:
                 if overflow and frame.auto_size != MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE:
                     add("error", "text-overflow", slide_id, field, "텍스트가 상자 높이를 넘칠 가능성이 높습니다.", "문구 줄이기 또는 슬라이드 나누기")
                 # Highlight badges are drawn on top of their image on purpose.
-                if not field.startswith("_highlight."):
+                if not field.startswith("_highlight.") and not drawn:
                     placed.append((slide_id, field, box, shape.name))
             if has_text and getattr(shape, "has_table", False) and shape.has_table:
                 placed.append((slide_id, field, box, shape.name))

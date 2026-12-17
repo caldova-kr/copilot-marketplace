@@ -1,6 +1,6 @@
 # korean-deck
 
-교육 자료나 Microsoft Azure, GitHub 같은 기술 소개 PPT를 한국어로 만들 때 쓰는 플러그인입니다. 원고 파일 `deck.yaml`을 기준으로 PPT를 다시 만들고, 어색한 한국어와 들쭉날쭉한 서식을 검사합니다.
+교육 자료나 Microsoft Azure, GitHub 같은 기술 소개 PPT를 한국어로 만들 때 쓰는 플러그인입니다. 원고 파일 `deck.yaml`을 기준으로 PPT를 다시 만들고, 어색한 한국어와 들쭉날쭉한 서식을 검사합니다. TA·아키텍처 문서를 PowerPoint에서 고칠 수 있는 Azure 구성도(멀티 리전, VNet·서브넷, Private Endpoint, 진입 경로)로 그려 같은 덱에 넣을 수도 있습니다.
 
 ## 설치와 사용
 
@@ -10,7 +10,7 @@ copilot plugin install korean-deck@caldova
 
 - 지원 클라이언트: GitHub Copilot CLI, VS Code(에이전트 플러그인)
 - 포함된 스킬: `writing-korean-tech-decks`
-- 요청 예시: `사내 개발자 교육용 Azure Container Apps 소개 PPT 만들어 줘`, `이 PPT 문구가 번역투인데 다듬어 줘`
+- 요청 예시: `사내 개발자 교육용 Azure Container Apps 소개 PPT 만들어 줘`, `이 PPT 문구가 번역투인데 다듬어 줘`, `이 TA 문서 아키텍처를 랜딩존 구성도로 그려 줘`
 - 기대 결과: 덱 폴더에 `deck.yaml`과 `out/<id>.pptx`가 생기고, 검사 결과 오류가 0건입니다. PowerPoint에서 직접 고친 내용은 원고에 다시 반영할 수 있습니다.
 
 디자인 프리셋은 원고의 `preset`으로 고릅니다.
@@ -29,6 +29,12 @@ copilot plugin install korean-deck@caldova
 
 회사나 Microsoft 공식 템플릿을 쓰려면 각자 PC의 파일 경로를 원고 `template`에 지정합니다. 공식 템플릿 파일은 이 저장소에 넣지 않습니다.
 
+### 아키텍처 구성도
+
+슬라이드 종류 `diagram`은 별도 원고 `architecture.yaml`로 구성도를 그립니다. 리전마다 같은 구성(구독 > 리전 > RG > VNet > 서브넷, 데이터·운영 묶음)을 나란히 그리고, Front Door에서 리전별 경로, Public 진입점, Private Endpoint 배지를 표시합니다. 서브넷 주소 범위·겹침, 예약 서브넷 최소 크기, 참조 id를 검사합니다. 원고 형식과 판단 기준은 [아키텍처 구성도](skills/writing-korean-tech-decks/references/architecture-diagrams.md)에 있고, 예시는 [example-architecture.yaml](skills/writing-korean-tech-decks/assets/example-architecture.yaml)입니다.
+
+공식 아이콘은 저장소에 포함하지 않습니다. [Azure 아키텍처 아이콘](https://learn.microsoft.com/azure/architecture/icons/)(필요하면 [Kubernetes 아이콘](https://github.com/kubernetes/community/tree/master/icons))을 각자 받아 원고 `icons`에 폴더를 적습니다. 아이콘은 SVG로 들어가 Microsoft 365 PowerPoint와 LibreOffice에서 보이며, 폴더가 없으면 글자 아이콘으로 그리고 검사가 주의를 냅니다.
+
 함께 쓰면 좋은 플러그인: Microsoft Learn 공식 자료와 이미지를 찾을 때 `copilot plugin install microsoftdocs/mcp`.
 
 ## Windows와 macOS에서 사용하기
@@ -45,5 +51,5 @@ LibreOffice가 있으면 슬라이드 이미지를 만들어 화면을 확인합
 ## 권한과 영향
 
 - 덱 폴더에 `.venv`, `deck.yaml`, `assets/`, `out/`을 만들고 Python 패키지(python-pptx, PyYAML, Pygments)를 설치합니다. 전역 Python 환경은 바꾸지 않습니다.
-- 이미지를 내려받을 때 Microsoft Learn, 제품 아이콘 페이지, 오픈소스 프로젝트 등 외부 사이트에 접속합니다. 이미지 사용 기준은 Microsoft 직원 기준이며 [자료와 이미지](skills/writing-korean-tech-decks/references/images.md)에 정리되어 있습니다. 사내 자료(EngHub)는 원고에 `sharing: internal`을 지정한 덱에서만 사용합니다.
+- 이미지를 내려받을 때 Microsoft Learn, 제품 아이콘 페이지, 오픈소스 프로젝트 등 외부 사이트에 접속합니다. 구성도 아이콘은 사용자가 받은 폴더에서 읽기만 하며, 스크립트가 직접 내려받지 않습니다. 이미지 사용 기준은 Microsoft 직원 기준이며 [자료와 이미지](skills/writing-korean-tech-decks/references/images.md)에 정리되어 있습니다. 사내 자료(EngHub)는 원고에 `sharing: internal`을 지정한 덱에서만 사용합니다.
 - 결과는 원고의 `id` 이름으로 `out/<id>.pptx`에 저장하고, 다시 `build`하면 같은 파일을 덮어씁니다(`-o`로 지정한 파일도 같음). PowerPoint에서 고친 내용이 있으면 `build` 전에 `pull`로 원고에 반영합니다.

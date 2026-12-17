@@ -85,4 +85,13 @@
     - {title: Lettuce, code: "RedisClient.create(uri)"}
 ```
 
+```yaml
+- id: regions
+  kind: diagram                    # 편집 가능한 Azure 구성도. 원고 형식은 architecture-diagrams.md
+  diagram: architecture.yaml       # 덱 원고 기준 상대 경로
+  regions: [kr]                    # 선택. 일부 리전만 크게 그릴 때
+```
+
+구성도는 [architecture-diagrams.md](architecture-diagrams.md)의 원고(`architecture.yaml`)로 그린다. 같은 구성을 리전마다 반복해 나란히 그리고, 본문에 들어가지 않으면 글자를 줄이지 않고 오류를 낸다.
+
 코드는 편집기처럼 Consolas 글꼴, 줄 번호, 구문 색(VS Code Light+/Dark+)으로 그린다. 구문 색은 테마 3색 규칙의 예외이고, 한글 주석은 덱 글꼴로 보인다. `lang`은 `panels`에도 함께 적용된다. 코드는 가장 긴 줄이 본문 크기로 들어가지 않거나 12줄을 넘으면 캡션 크기로 줄어든다. 여러 줄 노트는 `notes: |`로 쓰고 문단 사이에 빈 줄을 둔다.

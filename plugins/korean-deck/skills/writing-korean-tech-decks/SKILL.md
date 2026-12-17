@@ -1,6 +1,6 @@
 ---
 name: writing-korean-tech-decks
-description: Builds, checks, and revises editable Korean PowerPoint decks from a deck.yaml source with one font, three text sizes, and three colors. Use when creating or updating Korean slides for technical training or for introducing Microsoft Azure, GitHub, Kubernetes, or similar technology, when the user mentions PPT, 발표 자료, 교육 자료, 장표, 슬라이드, or 덱, or when Korean slide wording sounds translated, sentence-like, or AI-generated, even if deck.yaml is not mentioned.
+description: Builds, checks, and revises editable Korean PowerPoint decks from a deck.yaml source with one font, three text sizes, and three colors, and draws editable Azure architecture diagrams (multi-region landing zone, VNet and subnets, Private Endpoint, traffic paths) with official icons. Use when creating or updating Korean slides for technical training or for introducing Microsoft Azure, GitHub, Kubernetes, or similar technology, when the user mentions PPT, 발표 자료, 교육 자료, 장표, 슬라이드, or 덱, when the user asks to turn a TA or architecture document into a 구성도, 아키텍처 그림, or 랜딩존 그림, or when Korean slide wording sounds translated, sentence-like, or AI-generated, even if deck.yaml is not mentioned.
 compatibility: Requires Python 3.9+ with python-pptx, PyYAML and Pygments (scripts/requirements.txt). LibreOffice is optional for slide previews; Playwright with an installed Edge or Chrome is optional for web page captures.
 ---
 
@@ -58,7 +58,7 @@ python3 -m venv .venv
 1. 흐름은 [deck-patterns.md](references/deck-patterns.md)에서 고르고, 같은 문서의 밀도와 합치기, 근거 보여 주기 기준을 따른다. 결과 보고는 결론과 제안을 먼저 둔다.
 2. 사용자가 기존 덱을 주면 그 톤과 용어를 그대로 따른다. 기존 `.pptx`에서 시작하면 python-pptx로 슬라이드별 텍스트를 읽어 원고 초안을 만들고, 덱 폴더에 복사한 파일을 `deck.py render`로 전체 썸네일로 만들어 자주 쓰인 배치·강조 방식·이미지 위치·여백을 확인한다. 확인한 결과는 `template`·`layouts`·`preset` 선택에 반영한다.
 3. 자료와 이미지는 [images.md](references/images.md)의 순서로 찾는다. Microsoft Learn과 EngHub는 MCP로 조회한다.
-4. 원고를 쓰기 전에 슬라이드마다 보여 줄 핵심 내용과 표현 방식을 정한다. 내용의 성격에 맞는 종류는 [deck-patterns.md](references/deck-patterns.md#내용에-맞는-종류)를 따르고, 모든 내용을 카드나 글머리 기호로 풀지 않는다. 새 덱은 `deck.py new`로 시작한다. 필드와 슬라이드 종류는 [deck-yaml.md](references/deck-yaml.md)를 따른다.
+4. 원고를 쓰기 전에 슬라이드마다 보여 줄 핵심 내용과 표현 방식을 정한다. 내용의 성격에 맞는 종류는 [deck-patterns.md](references/deck-patterns.md#내용에-맞는-종류)를 따르고, 모든 내용을 카드나 글머리 기호로 풀지 않는다. 새 덱은 `deck.py new`로 시작한다. 필드와 슬라이드 종류는 [deck-yaml.md](references/deck-yaml.md)를 따른다. TA·아키텍처 문서를 구성도로 옮길 때는 [architecture-diagrams.md](references/architecture-diagrams.md)의 판단 기준을 먼저 확인하고, TA에 없는 구조는 지어내지 않고 묻는다.
 5. `[error]`는 PPT가 깨지거나 이상하게 나오는 문제(이미지 없음, 글자 넘침, 겹침, 남은 자리표시자 등)와 사내 자료 노출이라 모두 고친다. 문체·목차·서식 규칙은 `[warn]`으로 나오는 가이드다. 기본은 고치고, 의도가 있으면 유지한 채 사용자에게 알린다.
 6. 생성물 검사에서 넘침·겹침이 나오면 원고 문구를 줄이거나 슬라이드를 나눈다. 글자 크기를 바꿔 맞추지 않는다.
 7. [visual-review.md](references/visual-review.md) 절차로 별도 에이전트가 검토하게 한다.
@@ -89,8 +89,8 @@ python3 -m venv .venv
 ## 서식 계약
 
 - 디자인은 `preset`으로 고른다: `fluent`(기본, 범용), `architecture`(서비스 구성·아키텍처), `executive`(임원 보고·제안), `report`(결과 보고서), `session`(기술 세션·워크숍). 용도에 맞으면 프리셋을 바꾸고, 새 디자인을 즉석에서 만들지 않는다.
-- 글꼴 1개(`theme.font`), 글자 크기 3단계(`title`·`body`·`caption`), 색 3개(`text`·`muted`·`accent`)만 쓴다. 채우기는 같은 3색의 연한 톤이다. 바꾸려면 원고 `theme`만 고친다.
-- 레이아웃은 9가지 `kind`만 반복해 쓴다. 표·카드·틀 서식을 슬라이드마다 다르게 만들지 않는다. 회사 템플릿이 있으면 `template`에 경로를 지정한다.
+- 글꼴 1개(`theme.font`), 글자 크기 3단계(`title`·`body`·`caption`), 색 3개(`text`·`muted`·`accent`)만 쓴다. 채우기는 같은 3색의 연한 톤이다. 바꾸려면 원고 `theme`만 고친다. 구성도(`kind: diagram`)만 예외로 연결선 의미 색(Inbound 파랑, Outbound 빨강)과 작은 이름 글자를 쓴다.
+- 레이아웃은 10가지 `kind`만 반복해 쓴다. 표·카드·틀 서식을 슬라이드마다 다르게 만들지 않는다. 회사 템플릿이 있으면 `template`에 경로를 지정한다.
 - 페이지 번호는 자동 필드로 들어가므로 직접 쓰지 않는다. 참고 문서는 사용한 `sources`로 자동 정리되며, 원고 마지막 슬라이드가 `kind: cover`(마감)이면 그 앞에 들어간다.
 - 표지·마지막 장 사진은 템플릿에 넣어 둔 PowerPoint 스톡 이미지를 쓴다([images.md](references/images.md#표지와-마지막-장)).
 - 섹션 구분 슬라이드는 섹션마다 2장 이상이 이어질 때만 만든다. 짧은 덱은 상단 섹션 이름만으로 충분하다.
@@ -103,3 +103,4 @@ python3 -m venv .venv
 - [deck-patterns.md](references/deck-patterns.md): 교육, 서비스 소개, 결과 보고의 흐름. 구성을 정할 때 읽는다.
 - [images.md](references/images.md): 자료·이미지 출처와 MCP 조회 방법. 자료를 찾을 때 읽는다.
 - [visual-review.md](references/visual-review.md): 렌더링과 시각 검토 체크리스트. build 후 읽는다.
+- [architecture-diagrams.md](references/architecture-diagrams.md): `kind: diagram` 구성도의 판단 기준, 원고 형식, 공식 아이콘 준비. 구성도를 그릴 때 읽는다.
