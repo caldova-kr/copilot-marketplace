@@ -161,6 +161,20 @@ def check(deck: dict, ruleset: dict, base: Path) -> list:
             elif deck["sharing"] != "internal" and _internal(str(deck["sources"][source].get("url", ""))):
                 add("internal-source", sid, "sources", f"사내 전용 출처가 외부 공유 덱에 있습니다: {source}",
                     "사내 전용 덱이면 sharing: internal, 아니면 공개 자료로 교체")
+        if slide["kind"] == "diagram":
+            from . import diagram  # imported late: diagram builds on model, which this module also uses
+            architecture = diagram.load(base / slide["diagram"])
+            for text in dict.fromkeys(diagram.source_texts(architecture)):
+                if MARKDOWN.search(text):
+                    add("markdown", sid, "diagram", f"구성도 글자에 마크다운 강조 기호가 있습니다: {text}")
+                for rule in ruleset["patterns"]:
+                    if ("all" in rule["scope"] or "body" in rule["scope"]) and rule["regex"].search(text):
+                        add(rule["id"], sid, "diagram", rule.get("reason") or f"규칙 {rule['id']}에 걸리는 표현입니다: {text}",
+                            rule.get("suggest", ""), rule["level"])
+            missing = diagram.missing_icons(architecture)
+            if missing:
+                add("diagram-icons", sid, "diagram", f"공식 아이콘을 찾지 못해 글자 아이콘으로 그립니다: {', '.join(missing[:8])}",
+                    "Azure 아키텍처 아이콘을 받아 원고 icons에 폴더 지정(references/architecture-diagrams.md)")
         if slide["kind"] == "image":
             for image in map(Path, slide["image"] if isinstance(slide["image"], list) else [slide["image"]]):
                 if image.suffix.lower() not in IMAGE_TYPES:

@@ -62,8 +62,39 @@ def _slide_id(slide, known):
     return counts.most_common(1)[0][0] if counts else None
 
 
-def diff(pptx_path: Path, deck: dict) -> list:
-    """Compare an edited pptx with deck.yaml; report what to copy back into the source."""
+def _diagram_changes(slide, sid, spec, deck, base):
+    """Diagram text comes from architecture.yaml: redraw it and compare each numbered text (`_diagram.t<n>`)."""
+    import re
+
+    from . import diagram  # imported late: diagram builds on modules this one shares
+    from .theme import resolve
+
+    expected = [_norm(text) for text in diagram.expected_texts(base, spec, resolve(deck))]
+    actual = {}
+    for shape in all_shapes(slide.shapes):
+        parts = split_name(shape.name)
+        match = parts and parts[0] == sid and re.fullmatch(r"_diagram\.t(\d+)", parts[1])
+        if match and shape.has_text_frame:
+            actual.setdefault(int(match.group(1)), []).append(_norm(shape.text_frame.text))
+    field = f"diagram ({spec['diagram']})"
+    changes = []
+    for number, before in enumerate(expected, start=1):
+        shown = actual.pop(number, [])
+        if not shown:
+            changes.append(Change(sid, field, before, "", "removed"))
+            continue
+        # PowerPoint copies keep the name; the one still showing the source text is the original, whatever the order.
+        original = shown.pop(shown.index(before)) if before in shown else shown.pop(0)
+        if original != before:
+            changes.append(Change(sid, field, before, original, "changed"))
+        changes += [Change(sid, field, "", extra, "added") for extra in shown if extra]  # emptied copies add nothing
+    changes += [Change(sid, field, "", text, "added") for number in sorted(actual) for text in actual[number]]
+    return changes
+
+
+def diff(pptx_path: Path, deck: dict, base=None) -> list:
+    """Compare an edited pptx with deck.yaml; report what to copy back into the source.
+    base: the deck folder; with it, diagram slides are compared with their architecture.yaml too."""
     try:
         prs = Presentation(str(pptx_path))
     except Exception as error:  # python-pptx raises several types for broken packages
@@ -127,6 +158,8 @@ def diff(pptx_path: Path, deck: dict) -> list:
             # A copy of a managed shape adds text; the first one keeps the field.
             duplicate = parts and parts[0] == sid and not parts[1].startswith("_") and shape.name in seen
             seen.add(shape.name)
+            if parts and parts[0] == sid and parts[1].startswith("_diagram."):
+                continue  # compared as a whole below
             if not parts or foreign or duplicate:
                 text = _shape_text(shape, parts[1] if parts else "")
                 if text:
@@ -136,6 +169,8 @@ def diff(pptx_path: Path, deck: dict) -> list:
         if pictures:
             # Pictures and charts can't be written back to the source, but the user should know.
             changes.append(Change(sid, "visuals", "", f"[그림·차트 등 {pictures}개]", "added"))
+        if specs[sid]["kind"] == "diagram" and base is not None:
+            changes += _diagram_changes(slide, sid, specs[sid], deck, base)
 
     for spec in deck["slides"]:
         if spec["id"] not in positions:
@@ -149,10 +184,10 @@ def diff(pptx_path: Path, deck: dict) -> list:
     return changes
 
 
-def roundtrip(pptx_path: Path, deck: dict) -> list:
+def roundtrip(pptx_path: Path, deck: dict, base=None) -> list:
     """Findings for source text that a freshly built deck doesn't show (body, notes, whole slides)."""
     findings = []
-    for change in diff(pptx_path, deck):
+    for change in diff(pptx_path, deck, base):
         where = change.field or "slide"
         message = {"removed": "원고의 내용이 생성된 PPT에 없습니다.",
                    "changed": "생성된 PPT의 내용이 원고와 다릅니다.",

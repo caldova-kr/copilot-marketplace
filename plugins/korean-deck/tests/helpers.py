@@ -59,9 +59,41 @@ class DeckCase(unittest.TestCase):
         return path
 
 
+ARCHITECTURE = {
+    "workload": "demo", "environment": "prod", "subscription": "구독 1개", "icons": ["icons"],
+    "global": [{"id": "afd", "icon": "front-door", "name": "Azure Front Door"}],
+    "regions": [{"id": "kr", "location": "koreacentral", "label": "Korea Central", "cidr": "10.65.0.0/20",
+                 "tag": "한국 계정"},
+                {"id": "us", "location": "eastus2", "label": "East US 2", "cidr": "10.33.0.0/20", "highlight": True}],
+    "vnet": {"rows": [
+        [{"name": "snet-agc", "size": 24, "at": 0,
+          "items": [{"icon": "waf", "name": "WAF"}, {"id": "agc", "icon": "agc", "name": "AGC", "public": True}]},
+         {"name": "snet-aks", "size": 22, "at": 1, "width": 2,
+          "items": [[{"id": "api", "group": "API", "style": "api", "items": [{"icon": "k8s-service", "name": "Query"}]},
+                     {"group": "Worker", "style": "worker", "items": [{"icon": "k8s-deployment", "name": "Consumer"}]}],
+                    {"pool": "User", "nodes": 3}]}],
+        [{"name": "AzureFirewallSubnet", "size": 26, "at": 8, "proposed": True,
+          "items": [{"icon": "firewall", "name": "Firewall", "proposed": True}]},
+         {"id": "pe", "name": "snet-pe", "size": 24, "at": 1, "items": [{"icon": "pe", "name": "Private Endpoint"}]}]]},
+    "groups": [[{"id": "data", "name": "데이터", "items": [{"id": "evh", "icon": "event-hubs", "name": "Event Hubs", "pe": True},
+                                                       {"id": "st", "icon": "storage", "name": "Storage", "pe": True}],
+                 "flows": [["evh", "st"]]}]],
+    "routes": [{"from": "afd", "to": "agc"}],
+    "links": [{"from": "agc", "to": "api"}, {"from": "pe", "to": "data", "type": "data"}],
+}
+
+
 def all_kinds_deck(directory: Path, **top):
     write_png(directory / "assets" / "arch.png", 400, 200)
     write_png(directory / "assets" / "flow.png", 300, 300)
+    # Two stand-in SVG icons so builds, Office validation and renders cover embedded SVG; the rest fall back to text.
+    for name in ("10073-icon-service-Front-Door-and-CDN-Profiles", "03328-icon-service-Application-Gateway-Containers"):
+        (directory / "assets" / "icons").mkdir(parents=True, exist_ok=True)
+        (directory / "assets" / "icons" / f"{name}.svg").write_text(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18"><rect width="18" height="18" rx="3" fill="#0078d4"/></svg>',
+            encoding="utf-8")
+    (directory / "assets" / "architecture.yaml").write_text(
+        yaml.safe_dump(ARCHITECTURE, allow_unicode=True, sort_keys=False), encoding="utf-8")
     return base_deck(
         {"id": "cover", "kind": "cover", "title": "Azure Container Apps", "subtitle": "개발자 교육",
          "notes": "오늘은 Container Apps의 구조와 배포 방식을 다룹니다."},
@@ -87,6 +119,8 @@ def all_kinds_deck(directory: Path, **top):
          "items": ["리소스 그룹 자동 생성"]},
         {"id": "pair", "kind": "image", "title": "구성 비교", "image": ["assets/arch.png", "assets/flow.png"],
          "caption": "왼쪽 환경 · 오른쪽 흐름", "sources": ["aca"], "notes": "두 그림을 나란히 봅니다."},
+        {"id": "dgm", "kind": "diagram", "title": "리전 구성", "diagram": "assets/architecture.yaml",
+         "notes": "리전마다 같은 구성을 둡니다."},
         {"id": "pan", "kind": "code", "title": "클라이언트 비교", "notes": "두 방식을 나란히 비교합니다.",
          "panels": [{"title": "CLI", "code": "az containerapp up \\\n  --name hello"},
                     {"title": "Bicep", "code": "param name string = 'hello'\nparam image string"}]},

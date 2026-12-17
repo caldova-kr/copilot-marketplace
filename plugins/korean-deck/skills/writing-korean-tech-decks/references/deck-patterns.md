@@ -18,6 +18,7 @@
 | 내용 | 종류 | 예 |
 | --- | --- | --- |
 | 서비스 구성 · 요청 경로 | `image`(공식 구성도) | Event Hubs 아키텍처 |
+| 우리 환경의 리전·VNet·서브넷 배치 | `diagram`(편집 가능한 구성도) | 멀티 리전 랜딩존 |
 | 화면 위치 설명 | `image` + 번호 `highlights` | 실행 화면의 Job · Step 위치 |
 | 두 방식 비교 | `compare` 또는 `table` | 호스팅 · 자체 호스팅 Runner |
 | 세 가지 이상 항목 비교 | `table` | 티어 비교 |
@@ -76,7 +77,7 @@
 | 프리셋 | 먼저 보여 줄 것 | 이어서 쓰는 배치 | 피하는 것 |
 | --- | --- | --- | --- |
 | `fluent` | 주제에 맞는 그림 한 장 | `cards`·`steps`·`table` 고르게 | 한 종류만 반복 |
-| `architecture` | 서비스 관계도(`image`) | `table`(구성 요소)·`steps`(요청 흐름) | 카드로 구성 요소 나열 |
+| `architecture` | 서비스 관계도(`image`)·우리 환경 구성도(`diagram`) | `table`(구성 요소)·`steps`(요청 흐름) | 카드로 구성 요소 나열 |
 | `executive` | 핵심 수치와 결론(`points` 2~3개) | `compare`(대안)·`table`(비용·일정) | 코드, 긴 설명 |
 | `report` | 결과 표(`table`) | `image`(그래프)·`points`(결론) | 카드 장식 |
 | `session` | 데모·실제 화면(`image`) | `code`(`panels`)·`steps`(실습 순서) | 긴 본문 |

@@ -13,6 +13,7 @@ from pptx.oxml.slide import CT_NotesMaster
 from pptx.parts.image import Image
 from pptx.util import Emu, Inches, Pt
 
+from . import diagram
 from .check_pptx import _width as text_width
 from .check_pptx import wrap as text_wrap
 from .model import DeckError
@@ -954,6 +955,12 @@ class Painter:
         if self.grid:
             box_height = max(box_height, min(height, Inches(3.2)))
         self.code_box(slide, f"{sid}:code", spec["code"], (left, top, width, box_height), size, lang)
+
+    def kind_diagram(self, slide, spec):
+        left, top, width, height = self.header(slide, spec)
+        # Diagrams use the whole width and run down to the page number line; their text is set by the diagram.
+        top -= Inches(0.1)
+        diagram.render(self, slide, spec, (left, top, width, self.height - Inches(0.6) - top))
 
 def build(deck: dict, deck_path: Path, out_path: Path) -> Path:
     base = Path(deck_path).resolve().parent

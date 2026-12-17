@@ -243,6 +243,8 @@ def check(pptx_path: Path, deck=None) -> list:
         for shape, box, (width, height), bounds, (shown_width, shown_height) in _walk(slide.shapes):
             parts = split_name(shape.name)
             slide_id, field = parts if parts else (f"slide{number}", shape.name)
+            # Diagram shapes use meaning colors and their own sizes; their overlaps with each other are allowed below.
+            drawn = field.startswith("_diagram.")
             left, top = box[0], box[1]
             if (left < -TOLERANCE or top < -TOLERANCE or left + box[2] > prs.slide_width + TOLERANCE
                     or top + box[3] > prs.slide_height + TOLERANCE):
@@ -261,7 +263,7 @@ def check(pptx_path: Path, deck=None) -> list:
                     add("error", "image-distorted", slide_id, field, "이미지 가로세로 비율이 원본과 다릅니다.", "원본 비율로 다시 넣기")
                 placed.append((slide_id, field, box, shape.name))
 
-            if contract:
+            if contract and not drawn:
                 for value, text_color in _colors(shape._element, scheme):
                     code = field == "code" or field.endswith(".code")  # syntax colors are the exception
                     if text_color and value not in contract["colors"] and not code:
@@ -278,7 +280,7 @@ def check(pptx_path: Path, deck=None) -> list:
                 # Code may hold masked values such as "xxxx" on purpose.
                 if PROMPT.search(text) and not (field == "code" or field.endswith(".code")):
                     add("error", "placeholder-text", slide_id, field, f"자리표시자 안내 문구가 남아 있습니다: {text[:30]}")
-                if contract:
+                if contract and not drawn:
                     for paragraph in frame.paragraphs:
                         for run in paragraph.runs:
                             if not run.text.strip():
@@ -336,7 +338,7 @@ def check(pptx_path: Path, deck=None) -> list:
 
         for index, (slide_id, field, box, _) in enumerate(placed):
             left, top, width, height = box
-            for _, _, other, other_name in placed[:index]:
+            for _, other_field, other, other_name in placed[:index]:
                 other_left, other_top, other_width, other_height = other
                 overlap_x = min(left + width, other_left + other_width) - max(left, other_left)
                 overlap_y = min(top + height, other_top + other_height) - max(top, other_top)
