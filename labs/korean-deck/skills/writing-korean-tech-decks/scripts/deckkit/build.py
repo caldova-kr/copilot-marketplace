@@ -883,7 +883,7 @@ class Painter:
                 run.font.color.rgb = RGBColor.from_string(faint)
             rule = slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, left, top + CODE_HEADER, left + width, top + CODE_HEADER)
             rule.name = f"{owner}:_{field}.rule"
-            rule.line.color.rgb = RGBColor.from_string(self.color("muted"))
+            rule.line.color.rgb = RGBColor.from_string(faint)
             rule.line.width = Pt(0.75)
             rule.shadow.inherit = False
             top, height = top + CODE_HEADER, height - CODE_HEADER

@@ -98,7 +98,8 @@ def publish(scratch: Path, out_dir: Path, pdf_name: str) -> None:
     """Swap the previous images and PDF for the new ones; on any failure the previous ones come back."""
     backup = scratch / "_previous"
     backup.mkdir(exist_ok=True)
-    previous = [old for old in list(out_dir.glob("slide-*.png")) + [out_dir / pdf_name] if old.exists()]
+    # render/ holds only generated files, so a PDF left by a differently named deck goes too.
+    previous = sorted(set(out_dir.glob("slide-*.png")) | set(out_dir.glob("*.pdf")))
     made = [item for item in scratch.iterdir() if item != backup]
     moved_old, moved_new = [], []
     try:

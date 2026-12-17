@@ -85,7 +85,8 @@ def diff(pptx_path: Path, deck: dict) -> list:
         copied = sid in owners and not (name == sid and made)
         if sid in positions or sid is None or copied:
             text = "\n".join(filter(None, (_shape_text(shape) for shape in all_shapes(slide.shapes))))
-            visuals = [shape for shape in all_shapes(slide.shapes) if shape.shape_type in VISUALS]
+            visuals = [shape for shape in all_shapes(slide.shapes)
+                       if shape.shape_type in VISUALS or shape._element.tag == qn("p:pic")]
             if visuals:
                 # Pictures, charts and media can't be written back to the source, but the user should know.
                 text = "\n".join(filter(None, [text, f"[그림·차트 등 {len(visuals)}개]"]))

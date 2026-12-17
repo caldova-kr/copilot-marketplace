@@ -432,7 +432,7 @@ def _segments(paragraph, default_size):
             for line, line_sizes, missing in segments]
 
 
-URL_LINE = re.compile(r"^(https?://)?[\w.-]+\.[a-z]{2,}([/?#]\S*)?$", re.IGNORECASE)
+URL_LINE = re.compile(r"^(https?://)?[\w.-]+\.[a-z]{2,}(:\d+)?([/?#]\S*)?$", re.IGNORECASE)
 
 
 def _overflows(frame, width, height, room, default_size, add, slide_id, field, indent=lambda paragraph: (0, 0)):
