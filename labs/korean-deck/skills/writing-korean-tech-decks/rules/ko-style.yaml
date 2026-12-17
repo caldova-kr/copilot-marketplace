@@ -83,7 +83,7 @@ rules:
     suggest: Microsoft Entra ID
 
   - id: outdated-connect
-    pattern: 'Azure\s*AD\s*Connect|Azure Active Directory Connect'
+    pattern: 'Azure\s*AD\s*Connect(?![A-Za-z])|Azure Active Directory Connect(?![A-Za-z])'
     scope: all
     level: warn
     reason: 이전 제품명입니다.

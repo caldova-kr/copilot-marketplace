@@ -4,6 +4,7 @@ from pathlib import Path
 
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE
+from pptx.oxml.ns import qn
 
 from .model import DeckError, Finding, text_fields
 
@@ -117,7 +118,7 @@ def diff(pptx_path: Path, deck: dict) -> list:
                 changes.append(Change(sid, field, before, "", "removed"))
             elif before != after:
                 changes.append(Change(sid, field, before, after, "changed"))
-        seen = set()
+        seen, pictures = set(), 0
         for shape in all_shapes(slide.shapes):
             parts = split_name(shape.name)
             # Generated shapes (owner "_references" and the like) and decorations carry no source text.
@@ -129,6 +130,11 @@ def diff(pptx_path: Path, deck: dict) -> list:
                 text = _shape_text(shape, parts[1] if parts else "")
                 if text:
                     changes.append(Change(sid, shape.name, "", text, "added"))
+                # Pictures in picture placeholders report a placeholder type, so look at the p:pic tag too.
+                pictures += shape.shape_type in VISUALS or shape._element.tag == qn("p:pic")
+        if pictures:
+            # Pictures and charts can't be written back to the source, but the user should know.
+            changes.append(Change(sid, "visuals", "", f"[그림·차트 등 {pictures}개]", "added"))
 
     for spec in deck["slides"]:
         if spec["id"] not in positions:

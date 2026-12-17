@@ -73,12 +73,13 @@ HIDE = """
 """
 
 
-def clip_between(start, end, pad=18, bottom=4):
-    """Page region from the start block to the end block, padded on the left, right and top."""
+def clip_between(start, end, page, pad=18, bottom=4):
+    """Page region from the start block to the end block, padded on the left, right and top, and kept inside the
+    page so the screenshot isn't cut and highlight fractions match the image."""
     left = max(min(start["x"], end["x"]) - pad, 0)
-    right = max(start["x"] + start["w"], end["x"] + end["w"]) + pad
+    right = min(max(start["x"] + start["w"], end["x"] + end["w"]) + pad, page["w"])
     top = max(start["y"] - pad, 0)
-    return {"x": left, "y": top, "width": right - left, "height": end["y"] + end["h"] + bottom - top}
+    return {"x": left, "y": top, "width": right - left, "height": min(end["y"] + end["h"] + bottom, page["h"]) - top}
 
 
 def fraction(box, clip, margin=5):
@@ -131,7 +132,8 @@ def main(argv=None):
             print("시작 또는 끝 문장을 페이지에서 찾지 못했습니다.", file=sys.stderr)
             browser.close()
             return 1
-        clip = clip_between(start, end)
+        size = page.evaluate("[document.documentElement.scrollWidth, document.documentElement.scrollHeight]")
+        clip = clip_between(start, end, {"w": size[0], "h": size[1]})
         args.out.parent.mkdir(parents=True, exist_ok=True)
         page.screenshot(path=str(args.out), clip=clip, full_page=True)
         highlights = []

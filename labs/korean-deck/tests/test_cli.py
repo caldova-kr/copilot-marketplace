@@ -41,7 +41,9 @@ class CliTest(DeckCase):
         code, out, _ = self.run_cli("pull", built, deck)
         self.assertEqual(code, 0)
         self.assertIn(f"{before} → 수정한 제목", out)
+        source = (folder / "deck.yaml").read_bytes()
         self.assertEqual(self.run_cli("new", folder)[0], 2)  # never overwrites an existing deck.yaml
+        self.assertEqual((folder / "deck.yaml").read_bytes(), source)
 
     def test_build_fails_when_text_goes_missing(self):
         path = self.write(base_deck(points("s01", "주요 기능")))
