@@ -2,5 +2,5 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "lab-example",
   "version": "0.1.0",
-  "description": "[실험] hello-world로 플러그인 설치를 확인하는 예제입니다."
+  "description": "[실험] 플러그인 구조를 보여 주는 최소 예제입니다. hello-world 스킬로 설치를 확인합니다."
 }

@@ -65,3 +65,65 @@ class MarketplaceTest(unittest.TestCase):
             (folder / "SKILL.md").write_text(f"---\n{fields}\n---\nSay hello.")
             with self.subTest(fields=fields), self.assertRaisesRegex(ValueError, "SKILL.md"):
                 validate(self.root)
+
+    def write_skill(self, plugin, name="hello", extra="", body="Say hello.", evals=None):
+        folder = plugin / "skills" / name
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "SKILL.md").write_text(
+            f"---\nname: {name}\ndescription: Greets the user. Use when testing.\n{extra}---\n{body}",
+            encoding="utf-8")
+        if evals is not None:
+            (folder / "evals").mkdir(exist_ok=True)
+            (folder / "evals" / "evals.json").write_text(json.dumps(evals), encoding="utf-8")
+        return folder
+
+    def test_rejects_agent_skills_spec_violations(self):
+        cases = {
+            "xml": ("hello", 'description: "<b>Greets</b>"\n'),
+            "xml-underscore": ("hello", 'description: "<_internal>Greets</_internal>"\n'),
+            "reserved": ("claude-helper", ""),
+            "compatibility": ("hello", f"compatibility: {'x' * 501}\n"),
+            "metadata": ("hello", "metadata:\n  version: 1\n"),
+        }
+        for label, (name, extra) in cases.items():
+            folder = self.write_skill(self.plugin, name, extra)
+            if label.startswith("xml"):
+                text = (folder / "SKILL.md").read_text(encoding="utf-8")
+                (folder / "SKILL.md").write_text(text.replace("description: Greets the user. Use when testing.\n", ""),
+                                                 encoding="utf-8")
+            with self.subTest(label), self.assertRaisesRegex(ValueError, "SKILL.md"):
+                validate(self.root)
+            __import__("shutil").rmtree(folder)
+        self.write_skill(self.plugin, extra="compatibility: Requires Python 3.9+\nlicense: MIT\nmetadata:\n  version: '1.0'\n")
+        validate(self.root)
+
+    def test_limits_skill_body_to_500_lines(self):
+        folder = self.write_skill(self.plugin, body="line\n" * 501)
+        with self.assertRaisesRegex(ValueError, "500"):
+            validate(self.root)
+        self.write_skill(self.plugin, body="line\n" * 500)
+        validate(self.root)
+        self.assertTrue(folder.exists())
+
+    def test_stable_plugins_require_evals_but_labs_do_not(self):
+        self.write_skill(self.plugin)
+        validate(self.root)
+        stable = self.root / "plugins/greeter"
+        stable.mkdir(parents=True)
+        (stable / "README.md").write_text("Greeter", encoding="utf-8")
+        manifest = {"name": "greeter", "version": "1.0.0", "description": "Greeter"}
+        (stable / "plugin.json").write_text(json.dumps({
+            "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", **manifest}))
+        self.write_catalog(self.entry, dict(manifest, source="./plugins/greeter"))
+        self.write_skill(stable)
+        with self.assertRaisesRegex(ValueError, "evals"):
+            validate(self.root)
+        for evals in ({"skill_name": "other", "evals": [{"id": 1, "prompt": "인사해 줘"}]},
+                      {"skill_name": "hello", "evals": []},
+                      {"skill_name": "hello", "evals": [{"id": 1, "prompt": " "}]}):
+            self.write_skill(stable, evals=evals)
+            with self.subTest(evals=evals), self.assertRaisesRegex(ValueError, "evals"):
+                validate(self.root)
+        self.write_skill(stable, evals={"skill_name": "hello", "evals": [
+            {"id": 1, "prompt": "설치 확인 인사를 해 줘", "expected_output": "고정 인사 한 줄", "files": []}]})
+        validate(self.root)

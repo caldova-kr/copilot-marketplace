@@ -1,12 +1,32 @@
 ---
 name: my-skill
-description: Use when the user explicitly asks to test the my-skill template.
+description: Describes in third person what this skill does in one sentence. Use when the user asks for the task, mentions 사용자가 실제로 쓰는 한국어 표현, or a related keyword.
 ---
 
-# 내 스킬
+# 스킬 제목
 
-이름과 호출 조건을 실제 작업에 맞게 바꾸고 아래 안내를 교체한다.
+frontmatter의 `name`·`description`, 이 제목, 아래 예시를 실제 작업에 맞게 모두 바꾼다.
 
-1. 필요한 입력과 작업 범위를 확인한다.
-2. 작업 순서와 중단해야 할 조건을 적는다. 명령이나 경로가 다르면 Windows(PowerShell)와 macOS(zsh)의 절차를 구분한다.
-3. 결과를 확인하는 방법과 응답 예시를 제시한다.
+이 스킬이 해결하는 문제를 한두 문장으로 적는다. 에이전트가 이미 아는 일반 지식은 빼고, 이 작업에서만 필요한 판단 기준과 그 이유를 쓴다.
+
+## 작업 순서
+
+다음 체크리스트를 복사해 진행 상황을 표시한다.
+
+```text
+- [ ] 1. 입력과 작업 범위 확인
+- [ ] 2. 작업 수행
+- [ ] 3. 결과 검증 → 문제가 있으면 고치고 다시 검증
+```
+
+명령이나 경로가 운영체제마다 다르면 Windows(PowerShell)와 macOS(zsh) 절차를 나눠 적는다.
+
+## 예시
+
+**입력:** 사용자가 실제로 할 요청
+
+**출력:** 기대하는 결과 형식
+
+## 참고 자료
+
+- `references/details.md`: 상세 규칙이 필요할 때 읽는다. 파일을 만들면 상대 경로 링크로 바꾸고, 필요 없으면 이 절을 지운다.

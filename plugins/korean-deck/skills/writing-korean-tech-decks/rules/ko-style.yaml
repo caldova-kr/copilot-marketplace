@@ -1,0 +1,112 @@
+# 기본 표현 규칙. 덱이나 팀에서 새로 지적한 표현은 deck.yaml의 style 목록 또는 덱 폴더 style.yaml에 추가한다.
+# 같은 id를 다시 정의하면 뒤의 정의가 앞의 정의를 대체한다. level만 적으면 기본 검사 수준을 바꾼다(warn 가이드, error 반드시 수정, off).
+# scope: title(제목·표지 부제), body(본문·표·캡션), notes(발표자 노트), all
+rules:
+  - id: meta-original
+    pattern: '원본\s*(→|->|:)'
+    scope: [title, body, notes]
+    level: warn
+    reason: "'원본 →' 같은 메타 표현이 있습니다."
+    suggest: 출처는 sources에 기록하고 본문에는 내용만
+
+  - id: meta-official
+    pattern: '\bofficial\s+reference|(?<!비)공식\s*(기준|문서\s*핵심|이미지|레퍼런스|출처)'
+    ignore_case: true
+    scope: [title, body]
+    level: warn
+    reason: "'공식 기준', 'official reference' 같은 메타 표현이 있습니다."
+    suggest: 실제 주제를 제목으로 쓰고 출처는 캡션에
+
+  - id: meta-audience
+    pattern: '^\s*(대상|청중|발표자|부제|목표)\s*[:：]'
+    scope: [title, body]
+    level: warn
+    reason: 청중·부제·목표 같은 작성 정보가 슬라이드에 노출됩니다.
+    suggest: audience는 원고 메타데이터로만 관리
+
+  - id: title-abstract
+    # Only titles without a named pair ("A와 B", "A vs B") are abstract.
+    pattern: '^(?!.*(\S(와|과)\s|\svs\.?\s|\s대비\s))(?:.*\S\s*)?차이\s*$'
+    scope: [title]
+    level: warn
+    reason: 무엇과 무엇이 어떻게 다른지 드러나지 않는 제목입니다.
+    suggest: "비교 대상을 드러내기 (예: Kafka와 Event Hubs 동작 비교)"
+
+  - id: meta-agenda
+    pattern: '오늘\s*(다룰|의)\s*내용|목차\s*[:：]'
+    scope: [body]
+    level: warn
+    reason: 진행 안내 문구가 본문에 있습니다.
+    suggest: 흐름은 section 이름과 순서로 표현
+
+  - id: hedge-unverified
+    pattern: '확인되지\s*않|다루지\s*않았|언급하지\s*않았|명시되지\s*않'
+    scope: [title, body, notes]
+    level: warn
+    reason: 다루지 않은 내용에 대한 판단·면책 문구가 있습니다.
+    suggest: 출처에 있는 내용만 설명하고 나머지는 생략
+
+  - id: hedge-change
+    pattern: '바뀔\s*수\s*있|변경될\s*수\s*있|※'
+    scope: [body]
+    level: warn
+    reason: 슬라이드 본문에 단서·면책 문구가 있습니다.
+    suggest: 필요하면 노트에서 한 번만 언급
+
+  - id: notes-progress
+    pattern: '(이|이번|다음|앞)\s*(장|슬라이드|페이지)에서는|뒤에서\s*(다시\s*)?(다루|짚|설명)'
+    scope: [notes]
+    level: warn
+    reason: 노트에 '이 장에서는', '뒤에서 다시 다루겠습니다' 같은 진행 멘트가 있습니다.
+    suggest: 앞 내용과 이어지는 첫 문장으로 바로 시작
+
+  - id: notes-filler
+    pattern: '살펴보겠습니다|알아보겠습니다'
+    scope: [notes]
+    level: warn
+    reason: 노트에 내용 없는 예고 문장이 있습니다.
+    suggest: 예고 대신 핵심 내용을 바로 말하기
+
+  - id: slogan
+    pattern: '^\s*["“].+["”]\s*$'
+    scope: [body]
+    level: warn
+    reason: 따옴표로 감싼 구호 문장이 본문에 있습니다.
+    suggest: 핵심 용어로 바꾸거나 노트로 옮기기
+
+  - id: outdated-name
+    # Azure AD B2C keeps its name; Connect and Domain Services have their own successors below.
+    pattern: 'Azure\s*AD(?![A-Za-z])(?!\s*(B2C|Connect|DS\b|Domain Services))|Azure Active Directory(?!\s*(B2C|Connect|Domain Services))'
+    scope: all
+    level: warn
+    reason: 이전 제품명입니다.
+    suggest: Microsoft Entra ID
+
+  - id: outdated-connect
+    pattern: 'Azure\s*AD\s*Connect(?![A-Za-z])|Azure Active Directory Connect(?![A-Za-z])'
+    scope: all
+    level: warn
+    reason: 이전 제품명입니다.
+    suggest: Microsoft Entra Connect
+
+  - id: outdated-domain-services
+    pattern: 'Azure\s*AD\s*(DS\b|Domain Services)|Azure Active Directory Domain Services'
+    scope: all
+    level: warn
+    reason: 이전 제품명입니다.
+    suggest: Microsoft Entra Domain Services
+
+# 같은 개념의 표기 묶음. 한 덱에서 두 가지 이상 섞이면 경고한다(괄호 속 병기는 제외).
+term_sets:
+  - [Kubernetes, 쿠버네티스]
+  - [Replica, 레플리카, 복제본]
+  - [Revision, 리비전]
+  - [Managed Identity, 관리 ID, 관리형 ID]
+  - [Pull Request, 풀 리퀘스트, 끌어오기 요청]
+  - [Repository, 리포지토리, 레포지토리]
+
+# 선호 표기. 덱이나 팀 규칙 파일에서 추가한다.
+# glossary:
+#   - preferred: AI Gateway(APIM)
+#     variants: [APIM 게이트웨이, AI 게이트웨이]
+glossary: []

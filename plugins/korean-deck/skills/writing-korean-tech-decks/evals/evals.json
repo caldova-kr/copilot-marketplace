@@ -1,0 +1,26 @@
+{
+  "skill_name": "writing-korean-tech-decks",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "사내 개발자 교육에서 쓸 Azure Container Apps 소개 PPT를 10장 정도로 만들어 줘. 발표자 노트도 넣어 줘.",
+      "expected_output": "deck.yaml과 .pptx가 생성되고 deck.py check 오류가 0건이다. 제목은 질문형·서술형·콜론 꼬리 없이 용어형이고, 본문에 '대상:' 같은 작성 정보가 없으며, 노트에 '이 장에서는' 같은 진행 멘트가 없다. 참고 문서 슬라이드가 마지막에 있다.",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "고객사 경영진과 개발 리더에게 보여줄 GitHub Copilot 도입 효과와 운영 방안 PPT를 8장으로 만들어 줘. 공식 문서 이미지를 활용해 줘.",
+      "expected_output": "결론과 제안이 앞에 오는 흐름이고, Microsoft Learn·GitHub Docs 출처가 sources와 마지막 참고 문서 슬라이드에 정리된다. 단서·면책 문구와 마크다운 강조가 슬라이드에 없고 deck.py check 오류가 0건이다.",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "지난번에 만든 덱을 PowerPoint에서 제목 두 개와 노트 하나를 고쳤어. 원고(evals/files/deck.yaml)에 반영하고 다시 만들어 줘. 고친 파일은 evals/files/edited.pptx야.",
+      "expected_output": "deck.py pull로 triggers·sample 제목과 flow 노트, 3개 변경만 찾아 deck.yaml에 반영하고, 다시 build한 PPT를 pull하면 차이가 없다. 수정하지 않은 슬라이드는 바뀌지 않는다.",
+      "files": [
+        "evals/files/deck.yaml",
+        "evals/files/edited.pptx"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+# 촘촘한 글자 크기와 상단 섹션 태그. 테스트 결과·운영 보고서.
+font: Malgun Gothic
+sizes: {title: 24, body: 13, caption: 10}
+colors: {text: "1B2A4A", muted: "5F6B7A", accent: "2B579A"}
+background: "FFFFFF"
+layout: {cover: bar, dividers: light, panels: filled, section_label: tag}

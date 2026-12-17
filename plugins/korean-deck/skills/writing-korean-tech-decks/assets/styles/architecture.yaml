@@ -1,0 +1,6 @@
+# 남색 표지와 섹션 구분, 테두리 있는 둥근 패널. 서비스 구성·아키텍처 설명.
+font: Malgun Gothic
+sizes: {title: 28, body: 16, caption: 11}
+colors: {text: "0F1F3D", muted: "5B6B82", accent: "0F6CBD"}
+background: "FFFFFF"
+layout: {cover: dark, dividers: dark, panels: outlined, section_label: text}
