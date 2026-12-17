@@ -56,14 +56,14 @@ TA(Technical Architecture) 문서나 아키텍처 초안을 Azure 랜딩존 관�
 | 서브넷 `items` | 아이콘 항목, `group`(묶음, `style: api` 또는 `worker`), `pool`(노드 풀, `nodes` 개수). 목록 안의 목록은 위아래로 쌓는다 |
 | `groups` | VNet 밖, 같은 RG 안의 묶음(데이터, 운영). 한 줄에 여러 묶음을 두려면 목록으로. `only: [eu]`는 그 리전에만 |
 | `flows` | 묶음 안 항목끼리의 흐름 `[from, to]`(예: Event Hubs → Storage) |
-| `routes` | `global` 항목에서 리전 항목으로. 리전마다 엇갈리지 않는 별도 경로 |
+| `routes` | `global` 항목에서 리전 항목으로. 리전마다 엇갈리지 않는 별도 경로가 리전 왼쪽 통로로 들어와 대상 서브넷(묶음) 경계에서 멈춘다. 대상은 줄의 첫 서브넷이나 첫 묶음에 둔다(진입점은 왼쪽) |
 | `links` | 리전 안 연결. `type`: `inbound`(파랑), `outbound`(빨강), `both`(검정 양방향), `data`(파란 점선) |
 
 아이콘 항목은 `icon`, `name`과 선택 필드 `id`, `pe`(PE 배지), `public`(Public 태그), `proposed`(제안)를 쓴다. `icon`은 별칭(`front-door`, `agc`, `waf`, `aks`, `firewall`, `bastion`, `key-vault`, `storage`, `acr`, `log-analytics`, `pe`, `documentdb`, `managed-redis`, `databricks`, `k8s-service`, `k8s-deployment` 등) 또는 아이콘 파일 이름(`azure-cosmos-db`처럼 `icon-service-` 뒤를 소문자·하이픈으로)이다.
 
 구성도 글자의 원본은 `architecture.yaml`이다. PowerPoint에서 구성도 글자를 고쳤다면 `deck.py pull`이 `diagram (architecture.yaml)` 항목으로 바뀐 글자를 알려 주므로, 그 이름을 `architecture.yaml`에 옮긴 뒤 다시 만든다.
 
-`deck.py check`가 주소와 참조를 검사한다. 리전 CIDR 겹침, VNet 밖 서브넷, 서브넷끼리 겹침, AzureFirewallSubnet·AzureBastionSubnet /26 미만, GatewaySubnet /27 미만, AGC 서브넷 /24 미만, 없는 id 참조는 오류다.
+`deck.py check`가 주소와 참조를 검사한다. 본문에 들어가지 않거나 아이콘 칸이 아이콘보다 좁으면 `build`가 글자를 줄이지 않고 오류를 낸다. 서브넷 `width`나 묶음 수를 조정하거나 `regions`로 나눠 그린다. 리전 CIDR 겹침, VNet 밖 서브넷, 서브넷끼리 겹침, AzureFirewallSubnet·AzureBastionSubnet /26 미만, GatewaySubnet /27 미만, AGC 서브넷 /24 미만, 없는 id 참조는 오류다.
 
 ## 표현 규칙
 
