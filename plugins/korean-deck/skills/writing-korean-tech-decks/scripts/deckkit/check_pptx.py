@@ -274,7 +274,8 @@ def check(pptx_path: Path, deck=None) -> list:
                 if not text.strip():
                     continue
                 has_text = True
-                if PROMPT.search(text):
+                # Code may hold masked values such as "xxxx" on purpose.
+                if PROMPT.search(text) and not (field == "code" or field.endswith(".code")):
                     add("error", "placeholder-text", slide_id, field, f"자리표시자 안내 문구가 남아 있습니다: {text[:30]}")
                 if contract:
                     for paragraph in frame.paragraphs:

@@ -14,7 +14,7 @@ import json
 import sys
 from pathlib import Path
 
-BLOCKS = "p, li, tr, td, th, h1, h2, h3, h4, blockquote, figcaption, table"
+BLOCKS = "p, li, tr, td, th, h1, h2, h3, h4, blockquote, figcaption, table, pre"
 
 FIND_BLOCK = """
 ([text, tags]) => {

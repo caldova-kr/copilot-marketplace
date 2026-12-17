@@ -488,6 +488,8 @@ class Painter:
                 return False  # one entry taller than a whole column: try the next layout
             # A group name needs room for its first document too.
             together = height + (heights[index + 1] if index in headings and index + 1 < len(heights) else 0)
+            if together > room:
+                return False  # a group name and its first document must share a column
             if together > left:
                 column, left = column + 1, room
                 if column >= columns:

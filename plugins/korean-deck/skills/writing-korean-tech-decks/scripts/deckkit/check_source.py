@@ -54,7 +54,8 @@ def is_sentence(text: str) -> bool:
         return False
     end, prev = word[-1], word[-2]
     if end == "다":
-        if prev in "니이있없었았였했겠는하" or _final_consonant(prev) == 4:
+        # Final ㄴ (한다 · 간다) or ㅆ (갔다 · 끝났다) before 다 makes a predicate.
+        if prev in "니이있없었았였했겠는하" or _final_consonant(prev) in (4, 20):
             return True
         # Adjective endings on their own (좋다 · 어렵다 · 크다) read as predicates, unlike nouns such as 바다.
         if word in ADJECTIVES:

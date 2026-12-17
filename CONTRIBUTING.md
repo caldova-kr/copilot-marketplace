@@ -150,7 +150,7 @@ python scripts/run_plugin_tests.py
 
 Office 파일을 만드는 플러그인은 `tests/samples.py`에 샘플 생성 코드를 두세요. `run_plugin_tests.py --samples out/samples`가 플러그인별로 샘플을 만듭니다. Windows에서는 `.\.venv\Scripts\python.exe scripts/run_plugin_tests.py --samples out/samples`, macOS에서는 `.venv/bin/python scripts/run_plugin_tests.py --samples out/samples`로 실행합니다. CI가 LibreOffice로 렌더링하고 [ooxml-validate](tools/ooxml-validate/)로 PowerPoint 복구 오류를 검사합니다.
 
-GitHub Actions는 Windows와 macOS에서 위 구조 검사와 단위 테스트를 실행합니다. **CI 통과만으로 실제 스킬 동작이 검증되지는 않습니다.** 코드를 검토한 뒤 두 OS에서 각각 `copilot --plugin-dir ./plugins/my-plugin`으로 새 세션을 열고 다음을 확인하세요.
+GitHub Actions는 Windows와 macOS에서 위 구조 검사와 단위 테스트를 실행합니다. **CI 통과만으로 실제 스킬 동작이 검증되지는 않습니다.** 코드를 검토한 뒤 두 OS에서 각각 `copilot --plugin-dir ./plugins/my-plugin`(실험용은 `./labs/my-plugin`)으로 새 세션을 열고 다음을 확인하세요.
 
 - [ ] 같은 예시 요청으로 스킬이 호출되고 문서에 적힌 결과가 나옵니다.
 - [ ] 평가 요청(`evals.json` 또는 PR 설명)을 스킬 없이 실행한 결과보다 개선됩니다.
