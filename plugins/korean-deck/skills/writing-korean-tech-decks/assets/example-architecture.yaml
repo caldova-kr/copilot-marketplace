@@ -78,6 +78,6 @@ links:                              # 리전 안 연결. type: inbound, outbound
   - {from: paas, to: mon, type: telemetry}
   - {from: vnet, to: hub, type: telemetry}
   - {from: paas, to: hub, type: telemetry}
-egress: {from: fw, name: Internet}  # 리전 밖으로 나가는 곳. VNet 줄의 마지막 서브넷에서 오른쪽 여백을 타고 위로
+egress: {from: fw, name: Internet}  # 리전 밖으로 나가는 곳. 리전 1곳 상세 그림에서 오른쪽으로 곧게
 collect:                            # 다른 리전의 묶음 → 한 리전에만 있는 모이는 곳(둘 다 groups 마지막 줄)
   - {from: mon, to: hub}

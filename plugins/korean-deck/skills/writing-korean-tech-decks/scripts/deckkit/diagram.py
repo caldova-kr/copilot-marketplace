@@ -459,7 +459,7 @@ def load(path: Path) -> dict:
                 else:
                     errors.append(f"groups.{group['name'] or group.get('id') or '이름 없는 묶음'}.flows: "
                                   f"같은 묶음 안 항목 id 두 개를 [from, to]로 적습니다: {flow}")
-    # Egress leaves through the VNet's right edge and runs up the right margin, so it starts in a row's last subnet.
+    # Egress leaves straight out of the block's right side, so it starts in a row's last subnet.
     corner = set()
     for row in arch["rows"]:
         if row:
@@ -472,7 +472,7 @@ def load(path: Path) -> dict:
         else:
             name = _texts(raw.get("name", "Internet"), "egress.name", errors)
             if raw.get("from") not in corner:
-                errors.append("egress.from: VNet 줄의 마지막 서브넷(또는 그 안 항목) id여야 오른쪽 여백으로 나가는 "
+                errors.append("egress.from: VNet 줄의 마지막 서브넷(또는 그 안 항목) id여야 오른쪽으로 나가는 "
                               f"경로가 다른 도형을 지나지 않습니다: {raw.get('from')}")
             elif name:
                 arch["egress"] = {"from": raw["from"], "name": name}
@@ -703,7 +703,7 @@ class Canvas:
         etree.SubElement(ext, f"{{{ASVG}}}svgBlip", nsmap={"asvg": ASVG}).set(qn("r:embed"), rid)
         return (cx - width / 2, y + (size - height) / 2, width, height)
 
-    def path(self, points, kind="inbound", width=1.25):
+    def path(self, points, kind="inbound", width=1.25, arrow=True):
         color, dash, both, _ = LINKS[kind]
         builder = self.slide.shapes.build_freeform(round(points[0][0] * 100), round(points[0][1] * 100),
                                                    scale=EMU / 100)
@@ -716,7 +716,7 @@ class Canvas:
         if dash:
             shape.line.dash_style = dash
         ln = shape.line._get_or_add_ln()
-        for tag, on in (("a:headEnd", both), ("a:tailEnd", True)):
+        for tag, on in (("a:headEnd", both and arrow), ("a:tailEnd", arrow)):
             if on:
                 etree.SubElement(ln, qn(tag)).set("type", "triangle")
         return shape
@@ -756,12 +756,21 @@ class Layout:
     OUTSIDE = 0.18
     GROUP_GAP = 0.18
 
-    def __init__(self, canvas, arch):
-        self.c, self.arch, self.k = canvas, arch, canvas.k
+    def __init__(self, canvas, arch, inner=True):
+        """inner: draw flows inside each region too; overviews of several regions show only flows between them."""
+        self.c, self.arch, self.k, self.inner = canvas, arch, canvas.k, inner
+        # Links between subnet rows need a visible stretch of line, not just an arrowhead.
+        self.row_gap = 0.16 if inner else 0.06
         self.rects = {}
         self.parents = {}  # item id -> box of the subnet holding it; routes end at that edge
         # Link ends keep their name under the icon, so connectors leaving sideways don't cross it.
-        self.linked = {end for link in arch["links"] for end in (link["from"], link["to"])}
+        self.linked = set()
+        if inner:
+            self.linked = {end for link in arch["links"] for end in (link["from"], link["to"])}
+            if arch["egress"]:
+                self.linked.add(arch["egress"]["from"])
+        # Groups without a name have no box; a link into one ends at a bracket over the row.
+        self.bare = {group["id"] for row in arch["groups"] for group in row if group.get("id") and not group["name"]}
 
     # sizes in inches at the current scale
     def s(self, value):
@@ -951,15 +960,15 @@ class Layout:
                     for item, slot in zip(group["items"], self.item_widths(group, width)))
         return self.group_title(group, width, 6.5) + 0.01 + self.public(group) + self.s(0.26) + 0.03 + label + 0.05
 
-    def egress_width(self):
-        """Width of the egress tag at the top right of each block."""
+    def egress_margin(self):
+        """Room right of each block for the egress tag, when this drawing shows egress."""
         out = self.arch["egress"]
-        return self.c.width(out["name"], 6) + 0.14 + 0.06 if out else 0
+        return self.c.width(out["name"], 6) + 0.14 + 0.14 if out and self.inner else 0
 
     def tag_below(self, width):
         """Tags move under the region name in every block when one of them doesn't fit beside its name."""
         return any(region["tag"] and self.c.width(region["label"], 8.5) + 0.24 + self.c.width(region["tag"], 6) + 0.14
-                   + self.egress_width() > width - 0.08 for region in self.arch["regions"])
+                   > width - 0.08 for region in self.arch["regions"])
 
     def region_head(self, width):
         return self.c.line_height(8.5) + 0.06 + (self.c.line_height(6) + 0.08 if self.tag_below(width) else 0)
@@ -970,7 +979,7 @@ class Layout:
         vnet_head = self.heading(self.names("vnet", "cidr"), 6.5, width - 0.24 - 0.3) + 0.02
         vnet_inner = width - 0.12 - 0.12 - 0.16
         rows = sum(max(self.subnet_height(subnet, w) for subnet, w in zip(row, self.row_widths(row, vnet_inner)))
-                   for row in self.arch["rows"]) + 0.06 * (len(self.arch["rows"]) - 1)
+                   for row in self.arch["rows"]) + self.row_gap * (len(self.arch["rows"]) - 1)
         vnet = vnet_head + rows + 0.08
         groups = 0
         for row in self.group_rows(region):
@@ -1080,10 +1089,11 @@ class Layout:
             size = self.s(0.26)
             icon = c.icon(item["icon"], inner_x + size / 2 + 0.04, top, size)
             icon = self.badge(icon, top, item)
-            shift = icon[2] - size  # room the badge takes beside the icon
-            label_w = inner_w - size - shift - 0.12
+            # The name starts after the icon's full slot and its badges, also when a narrow icon leaves room.
+            label_x = inner_x + 0.04 + size + self.badge_width(item) + 0.06
+            label_w = inner_w - size - self.badge_width(item) - 0.12
             label_h = c.text_height(item["name"], 6.5, label_w)
-            c.text(inner_x + size + shift + 0.1, top + max(0, (size - label_h) / 2), label_w, item["name"], 6.5,
+            c.text(label_x, top + max(0, (size - label_h) / 2), label_w, item["name"], 6.5,
                    color=c.colors["accent"] if item["proposed"] else None, source=True)
             if item.get("id"):
                 self.rects[item["id"]] = icon
@@ -1123,7 +1133,7 @@ class Layout:
         for row in self.arch["rows"]:
             row_heights.append(max(self.subnet_height(subnet, sw) for subnet, sw in zip(row, self.row_widths(row, inner))))
         vnet_head = self.heading(self.names("vnet", "cidr"), 6.5, vw - 0.3) + 0.02
-        vnet_h = vnet_head + sum(row_heights) + 0.06 * (len(row_heights) - 1) + 0.08
+        vnet_h = vnet_head + sum(row_heights) + self.row_gap * (len(row_heights) - 1) + 0.08
         c.box(vx, top, vw, vnet_h, fill=PALETTE["white"], line=PALETTE["vnet"], width=2.0)
         if self.arch["vnet_id"]:
             self.rects[self.arch["vnet_id"]] = (vx, top, vw, vnet_h)
@@ -1136,7 +1146,7 @@ class Layout:
             for subnet, sw in zip(row, self.row_widths(row, inner)):
                 self.draw_subnet(subnet, region, sx, ry, sw, row_h)
                 sx += sw + 0.06
-            ry += row_h + 0.06
+            ry += row_h + self.row_gap
         top += vnet_h + self.OUTSIDE
         for row in self.group_rows(region):
             widths = self.group_widths(row, rg_w - 0.12)
@@ -1151,7 +1161,7 @@ class Layout:
                     self.draw_item(item, ix + slot / 2, top + self.group_title(group, gw, 6.5) + 0.01, slot,
                                    region=region)
                     ix += slot
-                for start, end in group["flows"]:
+                for start, end in group["flows"] if self.inner else []:
                     a, b = self.rects[start], self.rects[end]
                     c.path(elbow(a, b), FLOW, 1.0)
                 if group.get("id"):
@@ -1161,20 +1171,28 @@ class Layout:
                         self.parents[item["id"]] = (gx, top, gw, row_h)
                 gx += gw + self.GROUP_GAP
             top += row_h + 0.06
-        for link in self.arch["links"] + [dict(link, type="telemetry") for link in self.arch["collect"]]:
+        links = [dict(link, type="telemetry") for link in self.arch["collect"]]
+        if self.inner:
+            links = self.arch["links"] + links
+        for link in links:
             if link["from"] in self.rects and link["to"] in self.rects:
-                c.path(elbow(self.rects[link["from"]], self.rects[link["to"]]), link["type"])
-        # Egress: out of the subnet's right edge, up the margin between the VNet and RG borders, into a tag at the
-        # block's top right, so outbound visibly leaves the region through that subnet.
+                a, b = self.rects[link["from"]], self.rects[link["to"]]
+                if link["to"] in self.bare and b[1] >= a[1] + a[3]:
+                    # Bracket over the whole row, so the arrow plainly means every service in it.
+                    bx, by, bw, _ = b
+                    c.path([(bx, by + 0.06), (bx, by), (bx + bw, by), (bx + bw, by + 0.06)], link["type"], 0.75,
+                           arrow=False)
+                    b = (bx, by - 0.01, bw, b[3])
+                c.path(elbow(a, b), link["type"])
+        # Egress: straight out of the right side, through the subnet, VNet, RG and region borders, to a tag beside
+        # the block; the caller keeps room for it (egress_margin).
         out = self.arch["egress"]
-        if out and out["from"] in self.rects:
-            hx, hy, hw, _ = self.parents.get(out["from"], self.rects[out["from"]])
+        if self.inner and out and out["from"] in self.rects:
             icon = self.rects[out["from"]]
-            lane = vx + vw + 0.03
-            tag_w = c.width(out["name"], 6) + 0.14
-            c.pill(x + w - 0.03 - tag_w, y + 0.04, out["name"], PALETTE["egress"], source=True)
+            tag_h = c.line_height(6) + 0.04
             cy = icon[1] + icon[3] / 2
-            c.path([(hx + hw + 0.02, cy), (lane, cy), (lane, y + 0.04 + c.line_height(6) + 0.06)], "outbound")
+            c.pill(x + w + 0.07, cy - tag_h / 2, out["name"], PALETTE["egress"], source=True)
+            c.path([(icon[0] + icon[2] + 0.03, cy), (x + w + 0.05, cy)], "outbound")
         return dict(self.rects), dict(self.parents)
 
 
@@ -1306,27 +1324,32 @@ def render(painter, slide, spec, box):
     icons = Icons(arch["icons"])
     gap = 0.1
     # The legend lists only what the chosen regions draw: groups limited by `only` may be left out.
+    # Several regions side by side repeat the same inside flows three times; by default they show only the flows
+    # between regions (Global routes, collected paths) and leave the inside flows to a one-region slide.
+    inner = spec.get("flows", "cross" if len(regions) > 1 else "all") == "all"
     visible = [region_items(arch, region) for region in regions]
     ids = [{item["id"] for item in items if item.get("id")} for items in visible]
     used = {route["type"] for route in arch["routes"] if any(route["to"] in seen for seen in ids)}
-    used |= {link["type"] for link in arch["links"] if any(link["from"] in seen and link["to"] in seen for seen in ids)}
-    if any(item["kind"] == "group" and item.get("flows") for items in visible for item in items):
-        used.add(FLOW)
-    if arch["egress"] and any(arch["egress"]["from"] in seen for seen in ids):
-        used.add("outbound")
+    if inner:
+        used |= {link["type"] for link in arch["links"]
+                 if any(link["from"] in seen and link["to"] in seen for seen in ids)}
+        if any(item["kind"] == "group" and item.get("flows") for items in visible for item in items):
+            used.add(FLOW)
+        if arch["egress"] and any(arch["egress"]["from"] in seen for seen in ids):
+            used.add("outbound")
     # Collected paths: the target's region draws its own link; other regions need it drawn too to have a path.
     drawn_regions = {region["id"] for region in regions}
     gathers = [(c, source) for c in arch["collect"] if c["region"] in drawn_regions
                for source in regions if c["from"] in ids[regions.index(source)]]
-    if gathers:
-        used.add("telemetry")
     below = [(c, source) for c, source in gathers if source["id"] != c["region"]]
+    if below:
+        used.add("telemetry")
     shown = list(arch["global"]) + [item for items in visible for item in items if item["kind"] in ("item", "subnet")]
     ceiling = SCALE.get(len(regions), 1.0)
     # Start from the size the region count allows and step down to the base size before giving up.
     for k in sorted({ceiling, *(step for step in (1.25, 1.15, 1.1, 1.05, 1.0) if step <= ceiling)}, reverse=True):
         canvas = Canvas(slide, spec["id"], painter.theme, icons, k)
-        layout = Layout(canvas, arch)
+        layout = Layout(canvas, arch, inner)
         strip_h = (0.26 * k + 0.12) if arch["global"] else 0
         # The legend sits at the right of the Global strip when both fit, otherwise on its own row above it.
         legend_w = legend(canvas, arch, used, shown, draw=False)
@@ -1337,12 +1360,13 @@ def render(painter, slide, spec, box):
         outer = canvas.line_height(7.5) + 0.1 if arch["subscription"] else 0
         inset = 0.12 if outer else 0
         col_w = (w - inset - gap * (len(regions) - 1)) / len(regions)
-        heights = [layout.block_height(region, col_w) for region in regions]
+        block_w = col_w - layout.egress_margin()
+        heights = [layout.block_height(region, block_w) for region in regions]
         block_h = max(heights)
         under = LANE * len(below) + 0.06 if below else 0
         needed = (top - y) + outer + block_h + under + (0.08 if outer else 0)
         wide = max(global_width(canvas, arch) if strip_h else 0, legend_w + 0.16)
-        cramped = any(layout.cramped(region, col_w) for region in regions)
+        cramped = any(layout.cramped(region, block_w) for region in regions)
         if needed <= h + 0.01 and wide <= w + 0.01 and not cramped:
             break
     else:
@@ -1386,7 +1410,7 @@ def render(painter, slide, spec, box):
     bx = x + (0.06 if outer else 0)
     region_rects = []
     for region, height in zip(regions, heights):
-        rects, parents = layout.draw_block(region, bx, top + outer, col_w, block_h)
+        rects, parents = layout.draw_block(region, bx, top + outer, block_w, block_h)
         region_rects.append((region, bx, rects, parents))
         bx += col_w + gap
 

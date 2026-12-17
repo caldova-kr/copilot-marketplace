@@ -41,6 +41,7 @@ TA(Technical Architecture) 문서나 아키텍처 초안을 Azure 랜딩존 관�
   title: 멀티 리전 구성
   diagram: architecture.yaml        # 덱 원고 기준 상대 경로
   regions: [kr]                     # 선택. 일부 리전만 크게 그릴 때
+  flows: all                        # 선택. all: 리전 안 흐름까지, cross: 리전 사이 흐름만
   notes: |
     리전마다 같은 구성을 두고 Front Door가 계정 국가에 따라 홈 리전으로만 보냅니다.
 ```
@@ -60,12 +61,14 @@ TA(Technical Architecture) 문서나 아키텍처 초안을 Azure 랜딩존 관�
 | `flows` | 묶음 안 항목끼리의 흐름 `[from, to]`(예: Event Hubs → Storage) |
 | `routes` | `global` 항목에서 리전 항목으로. 리전마다 엇갈리지 않는 별도 경로가 리전 왼쪽 통로로 들어와 대상 서브넷(묶음) 경계에서 멈춘다. 대상은 줄의 첫 서브넷이나 첫 묶음에 둔다(진입점은 왼쪽) |
 | `links` | 리전 안 연결. `type`: `inbound`(파랑), `outbound`(빨강), `both`(검정 양방향), `data`(파란 점선), `private`(회색 점선, Private Link), `telemetry`(보라 점선, 로그·메트릭) |
-| `egress` | `{from: fw, name: Internet}`. 리전 밖으로 나가는 곳. `from`이 든 서브넷 오른쪽에서 VNet과 RG 사이 여백을 타고 블록 오른쪽 위 태그로 빨간 선을 긋는다. `from`은 VNet 줄의 마지막 서브넷(또는 그 안 항목) |
+| `egress` | `{from: fw, name: Internet}`. 리전 밖으로 나가는 곳. `from` 아이콘에서 오른쪽으로 곧게 리전 밖 태그까지 빨간 선을 긋는다. `from`은 VNet 줄의 마지막 서브넷(또는 그 안 항목) |
 | `collect` | `[{from: mon, to: hub}]`. 리전마다 있는 묶음에서 한 리전에만 있는(`only` 1곳) 묶음으로 모은다. 다른 리전에서는 블록 아래 통로를 지나 모이는 곳 아래로 들어간다. 둘 다 `groups` 마지막 줄에 둔다 |
 
 아이콘 항목은 `icon`, `name`과 선택 필드 `id`, `pe`(PE 배지), `waf`(WAF 배지), `public`(Public 태그), `proposed`(제안)를 쓴다. `icon`은 별칭(`front-door`, `agc`, `waf`, `aks`, `firewall`, `bastion`, `key-vault`, `storage`, `acr`, `log-analytics`, `pe`, `documentdb`, `managed-redis`, `databricks`, `k8s-service`, `k8s-deployment` 등) 또는 아이콘 파일 이름(`azure-cosmos-db`처럼 `icon-service-` 뒤를 소문자·하이픈으로)이다.
 
 구성도 글자의 원본은 `architecture.yaml`이다. PowerPoint에서 구성도 글자를 고쳤다면 `deck.py pull`이 `diagram (architecture.yaml)` 항목으로 바뀐 글자를 알려 주므로, 그 이름을 `architecture.yaml`에 옮긴 뒤 다시 만든다.
+
+화살표는 그림마다 역할을 나눈다. 리전 2곳 이상을 나란히 그리면 기본(`flows: cross`)으로 리전 사이 흐름만 그린다: `routes`(Front Door에서 리전마다 가는 경로)와 `collect`(다른 리전에서 모이는 곳으로). 리전 안 구성은 배치(서브넷, 클러스터 > 노드 풀, UDR 아이콘)로 보인다. 리전 1곳을 그리면 기본(`flows: all`)으로 `links`, `flows`, `egress`까지 모두 그린다. 그래서 덱은 보통 리전 전체 개요 1장과 리전별 상세 장으로 나눈다.
 
 `deck.py check`가 주소와 참조를 검사한다. 본문에 들어가지 않거나 아이콘 칸이 아이콘보다 좁으면 `build`가 글자를 줄이지 않고 오류를 낸다. 서브넷 `width`나 묶음 수를 조정하거나 `regions`로 나눠 그린다. 리전 CIDR 겹침, VNet 밖 서브넷, 서브넷끼리 겹침, AzureFirewallSubnet·AzureBastionSubnet /26 미만, GatewaySubnet /27 미만, AGC 서브넷 /24 미만, 없는 id 참조는 오류다.
 
@@ -127,3 +130,4 @@ unzip -q ~/Downloads/azure-icons.zip -d ~/Downloads
 | 방화벽이 아웃바운드를 관리하는지 안 보임 | 방화벽이 연결 없이 서브넷에만 있음 | `udr: true`, AKS → 방화벽 서브넷 `outbound`, `egress` |
 | 데이터·운영·관리 영역 구분이 낯섦 | Learn에 없는 분류 상자 | `name` 없는 묶음으로 PaaS를 한 줄에, 리전 전용은 `only` |
 | 모니터링이 흩어져 보임 | 로그 흐름이 없음 | `telemetry` 링크와 `collect` |
+| 화살표가 그림을 해침 | 리전 안 흐름이 리전 수만큼 반복됨 | 개요는 `flows: cross`(기본), 리전 안 흐름은 `regions: [kr]` 상세 장으로 |

@@ -222,6 +222,16 @@ class DiagramTest(DeckCase):
                        if shape.has_text_frame]
         self.assertEqual(texts.count("PE"), plain_texts.count("PE") + 1)
 
+    def test_inside_flows_build_cleanly_and_bad_flows_is_a_deck_error(self):
+        # Several regions draw only flows between them by default; `all` adds links, egress and the bracket.
+        path = self.deck(copy.deepcopy(ARCHITECTURE), flows="all")
+        deck = model.load_deck(path)
+        out = build.build(deck, path, self.dir / "out" / "demo.pptx")
+        self.assertEqual([f for f in check_pptx.check(out, deck) if f.level == "error"], [])
+        with self.assertRaises(model.DeckError) as caught:
+            model.load_deck(self.deck(copy.deepcopy(ARCHITECTURE), flows="some"))
+        self.assertIn("flows", str(caught.exception))
+
     def test_legend_is_drawn_without_global_strip(self):
         architecture = copy.deepcopy(ARCHITECTURE)
         architecture.pop("global")

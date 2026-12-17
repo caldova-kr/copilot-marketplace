@@ -90,6 +90,7 @@
   kind: diagram                    # 편집 가능한 Azure 구성도. 원고 형식은 architecture-diagrams.md
   diagram: architecture.yaml       # 덱 원고 기준 상대 경로
   regions: [kr]                    # 선택. 일부 리전만 크게 그릴 때
+  flows: all                       # 선택. 리전 2곳 이상은 기본 cross(리전 사이 흐름만), 1곳은 all
 ```
 
 구성도는 [architecture-diagrams.md](architecture-diagrams.md)의 원고(`architecture.yaml`)로 그린다. 같은 구성을 리전마다 반복해 나란히 그리고, 본문에 들어가지 않으면 글자를 줄이지 않고 오류를 낸다.
