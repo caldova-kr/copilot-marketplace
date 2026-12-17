@@ -78,6 +78,7 @@ class DiagramTest(DeckCase):
             "영문 아이콘": {"global": [{"id": "afd", "icon": "저장소", "name": "Azure Front Door"}]},
             "true 또는 false": {"global": [{"id": "afd", "icon": "front-door", "name": "AFD", "public": "false"}]},
             "global: 항목 목록": {"global": {}},
+            "IPv4": {"regions": [dict(ARCHITECTURE["regions"][0], cidr="::/20")]},
             "highlight: true 또는 false": {"regions": [dict(ARCHITECTURE["regions"][0], highlight="false")]},
             "size(접두사 길이": {"vnet": {"rows": [[dict(ARCHITECTURE["vnet"]["rows"][0][0], at=True)]]},
                               "links": [], "routes": [{"from": "afd", "to": "agc"}]},

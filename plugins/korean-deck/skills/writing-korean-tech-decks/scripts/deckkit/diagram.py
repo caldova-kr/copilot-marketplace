@@ -240,9 +240,9 @@ def load(path: Path) -> dict:
             errors.append(f"{where}.id: 중복된 리전 id {region['id']}")
         seen_regions.add(region["id"])
         try:
-            region["cidr"] = ipaddress.ip_network(str(raw.get("cidr")))
+            region["cidr"] = ipaddress.IPv4Network(str(raw.get("cidr")))  # VNet address plans here are IPv4
         except ValueError:
-            errors.append(f"{where}.cidr: 10.1.0.0/20 같은 네트워크 주소가 필요합니다.")
+            errors.append(f"{where}.cidr: 10.1.0.0/20 같은 IPv4 네트워크 주소가 필요합니다.")
             region["cidr"] = None
         regions.append(region)
     arch["regions"] = regions
@@ -407,7 +407,7 @@ def subnet_cidr(region, subnet):
     if size < network.prefixlen or size > network.max_prefixlen or at >= 2 ** (size - network.prefixlen):
         return None
     start = int(network.network_address) + at * 2 ** (network.max_prefixlen - size)
-    return ipaddress.ip_network((start, size))
+    return ipaddress.IPv4Network((start, size))
 
 
 def resource_name(arch, kind, region):
