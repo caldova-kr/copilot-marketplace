@@ -29,7 +29,11 @@ TA(Technical Architecture) 문서나 아키텍처 초안을 Azure 랜딩존 관�
 
 ## 원고 작성
 
-[example-architecture.yaml](../assets/example-architecture.yaml)을 덱 폴더에 복사해 고친다. 슬라이드에서는 파일만 가리킨다.
+[example-architecture.yaml](../assets/example-architecture.yaml)을 덱 폴더에 `architecture.yaml`로 복사해 고친다. 슬라이드에서는 그 파일만 가리킨다.
+
+**Windows (PowerShell)**: `Copy-Item "<skill>/assets/example-architecture.yaml" architecture.yaml`
+
+**macOS (zsh)**: `cp "<skill>/assets/example-architecture.yaml" architecture.yaml`
 
 ```yaml
 - id: regions

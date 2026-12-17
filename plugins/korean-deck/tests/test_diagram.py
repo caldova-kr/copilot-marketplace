@@ -44,10 +44,12 @@ class DiagramTest(DeckCase):
         broken["links"].append({"from": "agc", "to": "없는-id"})
         broken["vnet"]["rows"][0][1]["items"].append([])  # empty stack
         broken["vnet"]["rows"][0][1]["items"][0][0]["items"].append(None)  # null item inside a group
+        broken["vnet"]["rows"][1][1]["at"] = 10 ** 12  # far outside; computed, not enumerated
+        broken["naming"] = "{type}-{unknown}"
         with self.assertRaises(model.DeckError) as caught:
             model.load_deck(self.deck(broken))
         text = str(caught.exception)
-        for expected in ("/26", "범위 밖", "없는-id", "쌓을 항목", "icon, name"):
+        for expected in ("/26", "범위 밖", "없는-id", "쌓을 항목", "icon, name", "naming"):
             self.assertIn(expected, text)
 
         alias = copy.deepcopy(ARCHITECTURE)

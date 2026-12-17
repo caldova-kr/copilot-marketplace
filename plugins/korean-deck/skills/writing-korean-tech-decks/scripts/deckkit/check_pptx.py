@@ -319,7 +319,8 @@ def check(pptx_path: Path, deck=None) -> list:
                 if not field.startswith("_highlight.") and not drawn:
                     placed.append((slide_id, field, box, shape.name))
             if has_text and getattr(shape, "has_table", False) and shape.has_table:
-                placed.append((slide_id, field, box, shape.name))
+                if not drawn:
+                    placed.append((slide_id, field, box, shape.name))
                 table = shape.table
                 widths, heights = [column.width for column in table.columns], [row.height for row in table.rows]
                 for row_index, row in enumerate(table.rows):

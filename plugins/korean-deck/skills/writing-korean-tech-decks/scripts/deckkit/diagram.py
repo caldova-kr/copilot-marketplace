@@ -165,6 +165,11 @@ def load(path: Path) -> dict:
         "subscription": _texts(data.get("subscription"), "subscription", errors, required=False),
         "base": path.resolve().parent,
     }
+    try:
+        arch["naming"].format(type="rg", workload="w", environment="e", location="l")
+    except (KeyError, IndexError, ValueError):
+        errors.append("naming: {type}, {workload}, {environment}, {location}만 쓰는 이름 형식이어야 합니다.")
+        arch["naming"] = "{type}-{workload}-{environment}-{location}-001"
     icons = data.get("icons", [])
     if isinstance(icons, str):
         icons = [icons]
@@ -323,14 +328,12 @@ def load(path: Path) -> dict:
 
 
 def subnet_cidr(region, subnet):
-    try:
-        blocks = region["cidr"].subnets(new_prefix=subnet["size"])
-        for index, block in enumerate(blocks):
-            if index == subnet["at"]:
-                return block
-    except ValueError:
+    """The `at`-th /size block inside the region CIDR, computed directly (no enumeration), or None if outside."""
+    network, size, at = region["cidr"], subnet["size"], subnet["at"]
+    if size < network.prefixlen or size > network.max_prefixlen or at >= 2 ** (size - network.prefixlen):
         return None
-    return None
+    start = int(network.network_address) + at * 2 ** (network.max_prefixlen - size)
+    return ipaddress.ip_network((start, size))
 
 
 def resource_name(arch, kind, region):
