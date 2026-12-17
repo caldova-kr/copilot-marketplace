@@ -574,7 +574,8 @@ class Canvas:
         width = size * ratio if ratio <= 1 else size
         height = size if ratio <= 1 else size / ratio
         picture = self.name(self.slide.shapes.add_picture(
-            io.BytesIO(_png(min(256, max(1, round(64 * width / height))), 64)), self.emu(cx - width / 2),
+            # 256 px tall keeps the rounding of the ratio well inside the deck check's 2 % image-ratio limit.
+            io.BytesIO(_png(min(1024, max(1, round(256 * width / height))), 256)), self.emu(cx - width / 2),
             self.emu(y + (size - height) / 2), self.emu(width), self.emu(height)))
         part = self.icons.parts.get(path)
         package = self.slide.part.package
@@ -1063,7 +1064,7 @@ def render(painter, slide, spec, box):
         legend_w = legend(canvas, arch, used, shown, draw=False)
         inline = bool(strip_h) and global_width(canvas, arch) + legend_w + 0.25 <= w
         legend_h = 0 if inline else canvas.line_height(6.5) + 0.06 + 0.08
-        lanes = len(regions) * len(arch["routes"])
+        lanes = sum(route["to"] in seen for route in arch["routes"] for seen in ids)  # only routes that are drawn
         top = y + legend_h + strip_h + (LANE * lanes + 0.08 if lanes else 0.06)
         outer = canvas.line_height(7.5) + 0.1 if arch["subscription"] else 0
         inset = 0.12 if outer else 0

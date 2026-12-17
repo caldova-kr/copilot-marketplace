@@ -243,7 +243,7 @@ def check(pptx_path: Path, deck=None) -> list:
         for shape, box, (width, height), bounds, (shown_width, shown_height) in _walk(slide.shapes):
             parts = split_name(shape.name)
             slide_id, field = parts if parts else (f"slide{number}", shape.name)
-            # Diagram shapes overlap on purpose (containers, badges) and use meaning colors and their own sizes.
+            # Diagram shapes use meaning colors and their own sizes; their overlaps with each other are allowed below.
             drawn = field.startswith("_diagram.")
             left, top = box[0], box[1]
             if (left < -TOLERANCE or top < -TOLERANCE or left + box[2] > prs.slide_width + TOLERANCE
@@ -261,8 +261,7 @@ def check(pptx_path: Path, deck=None) -> list:
                     add("error", "image-cropped", slide_id, field, "이미지가 모두 잘려 보이지 않습니다.", "자르기를 되돌리거나 이미지 삭제")
                 elif shown_height and abs((shown_width / shown_height) / (visible_width / visible_height) - 1) > 0.02:
                     add("error", "image-distorted", slide_id, field, "이미지 가로세로 비율이 원본과 다릅니다.", "원본 비율로 다시 넣기")
-                if not drawn:
-                    placed.append((slide_id, field, box, shape.name))
+                placed.append((slide_id, field, box, shape.name))
 
             if contract and not drawn:
                 for value, text_color in _colors(shape._element, scheme):
@@ -316,11 +315,10 @@ def check(pptx_path: Path, deck=None) -> list:
                 if overflow and frame.auto_size != MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE:
                     add("error", "text-overflow", slide_id, field, "텍스트가 상자 높이를 넘칠 가능성이 높습니다.", "문구 줄이기 또는 슬라이드 나누기")
                 # Highlight badges are drawn on top of their image on purpose.
-                if not field.startswith("_highlight.") and not drawn:
+                if not field.startswith("_highlight."):
                     placed.append((slide_id, field, box, shape.name))
             if has_text and getattr(shape, "has_table", False) and shape.has_table:
-                if not drawn:
-                    placed.append((slide_id, field, box, shape.name))
+                placed.append((slide_id, field, box, shape.name))
                 table = shape.table
                 widths, heights = [column.width for column in table.columns], [row.height for row in table.rows]
                 for row_index, row in enumerate(table.rows):
@@ -340,7 +338,11 @@ def check(pptx_path: Path, deck=None) -> list:
 
         for index, (slide_id, field, box, _) in enumerate(placed):
             left, top, width, height = box
-            for _, _, other, other_name in placed[:index]:
+            for _, other_field, other, other_name in placed[:index]:
+                # Inside a diagram, labels sit in containers and badges on icons on purpose; a diagram shape over a
+                # title or any other slide content is still an overlap.
+                if field.startswith("_diagram.") and other_field.startswith("_diagram."):
+                    continue
                 other_left, other_top, other_width, other_height = other
                 overlap_x = min(left + width, other_left + other_width) - max(left, other_left)
                 overlap_y = min(top + height, other_top + other_height) - max(top, other_top)

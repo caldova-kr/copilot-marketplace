@@ -30,6 +30,9 @@ class DiagramTest(DeckCase):
         icons = self.dir / "아이콘 폴더" / "networking"
         icons.mkdir(parents=True)
         (icons / "10073-icon-service-Front-Door-and-CDN-Profiles.svg").write_text(SVG, encoding="utf-8")
+        # A narrow icon: the transparent fallback PNG must keep the ratio within the deck check's limit.
+        (icons / "03328-icon-service-Application-Gateway-Containers.svg").write_text(
+            SVG.replace('viewBox="0 0 18 12"', 'viewBox="0 0 13 50"'), encoding="utf-8")
         architecture = {**copy.deepcopy(ARCHITECTURE), "icons": ["아이콘 폴더"]}
         path = self.deck(architecture)
         deck = model.load_deck(path)
@@ -38,6 +41,15 @@ class DiagramTest(DeckCase):
             self.assertTrue(any(name.endswith(".svg") for name in package.namelist()))
         self.assertEqual([f for f in check_pptx.check(out, deck) if f.level == "error"], [])
         self.assertEqual(pull.roundtrip(out, deck), [])
+
+        # Diagram shapes may overlap each other, but not the slide title.
+        prs = Presentation(str(out))
+        slide = next(slide for slide in prs.slides if any(shape.name == "dgm:title" for shape in slide.shapes))
+        title = next(shape for shape in slide.shapes if shape.name == "dgm:title")
+        label = next(shape for shape in slide.shapes if shape.name.startswith("dgm:_diagram.t"))
+        label.left, label.top = title.left, title.top
+        prs.save(str(out))
+        self.assertIn("overlap", [f.rule for f in check_pptx.check(out, deck) if f.level == "error"])
 
     def test_invalid_network_or_reference_is_a_deck_error(self):
         broken = copy.deepcopy(ARCHITECTURE)
