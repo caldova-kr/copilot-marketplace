@@ -17,8 +17,9 @@ def _xml_name(text):
 
 
 def _has_xml_tag(text):
-    # "1 < 2 > 0" is not a tag: the text after "<" must be an XML name ending at whitespace, "/" or ">".
-    for match in re.finditer(r"<(/?)([^\s<>/]+)(\s[^<>]*)?/?>", text):
+    # "1 < 2 > 0" or "<placeholder value>" is not a tag: an XML name, then only name="value" attributes.
+    attributes = r"""(?:\s+[^\s<>/=]+\s*=\s*(?:"[^"]*"|'[^']*'))*\s*"""
+    for match in re.finditer(rf"<(/?)([^\s<>/]+)({attributes})/?>", text):
         if _xml_name(match[2]):
             return True
     return False

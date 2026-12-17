@@ -26,7 +26,7 @@ rules:
 
   - id: title-abstract
     # Only titles without a named pair ("A와 B", "A vs B") are abstract.
-    pattern: '^(?!.*(\S(와|과)\s|\svs\.?\s|\s대비\s)).*\S\s*차이\s*$'
+    pattern: '^(?!.*(\S(와|과)\s|\svs\.?\s|\s대비\s))(?:.*\S\s*)?차이\s*$'
     scope: [title]
     level: warn
     reason: 무엇과 무엇이 어떻게 다른지 드러나지 않는 제목입니다.

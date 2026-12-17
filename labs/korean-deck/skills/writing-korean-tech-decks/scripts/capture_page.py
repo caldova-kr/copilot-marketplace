@@ -62,10 +62,26 @@ FIND_TEXT = """
 }
 """
 
+SPAN = """
+([tags, top, bottom]) => {
+  let left = Infinity, right = -Infinity;
+  for (const el of document.querySelectorAll(tags)) {
+    if (el.offsetParent === null) continue;
+    const r = el.getBoundingClientRect();
+    const y = r.y + window.scrollY;
+    if (r.width && y < bottom && y + r.height > top) {
+      left = Math.min(left, r.x + window.scrollX); right = Math.max(right, r.x + window.scrollX + r.width);
+    }
+  }
+  return [left, right];
+}
+"""
+
 HIDE = """
 () => {
-  const selectors = ['#onetrust-consent-sdk', '[id*="cookie" i]', '[class*="cookie" i]', '[id*="consent" i]',
-                     '[class*="consent" i]', 'header', 'nav', '[role="banner"]', '[class*="banner" i]'];
+  // Known consent overlays and page chrome only; other cookie or banner bars are fixed or sticky and go below,
+  // so body text that merely mentions cookies stays visible.
+  const selectors = ['#onetrust-consent-sdk', 'header', 'nav', '[role="banner"]'];
   for (const sel of selectors) document.querySelectorAll(sel).forEach(el => el.style.setProperty('display', 'none', 'important'));
   document.querySelectorAll('*').forEach(el => {
     const position = getComputedStyle(el).position;
@@ -135,7 +151,10 @@ def main(argv=None):
             browser.close()
             return 1
         size = page.evaluate("[document.documentElement.scrollWidth, document.documentElement.scrollHeight]")
-        clip = clip_between(start, end, {"w": size[0], "h": size[1]})
+        # Blocks between the two ends may be wider (tables, code), so span all of them left to right.
+        span = page.evaluate(SPAN, [BLOCKS, start["y"], end["y"] + end["h"]])
+        clip = clip_between({**start, "x": min(start["x"], span[0]), "w": max(start["x"] + start["w"], span[1]) - min(start["x"], span[0])},
+                            end, {"w": size[0], "h": size[1]})
         args.out.parent.mkdir(parents=True, exist_ok=True)
         page.screenshot(path=str(args.out), clip=clip, full_page=True)
         highlights = []
