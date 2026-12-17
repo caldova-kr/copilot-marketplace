@@ -166,6 +166,9 @@ def main(argv=None) -> int:
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, RuntimeError) as error:
         print(f"렌더링 실패: {error}", file=sys.stderr)
         return 2
+    except OSError as error:
+        print(f"파일 작업 실패: {error.filename or ''} ({error.strerror or error})", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

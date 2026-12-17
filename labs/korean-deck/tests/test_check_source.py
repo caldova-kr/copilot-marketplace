@@ -15,15 +15,17 @@ class SourceCheckTest(DeckCase):
         (self.dir / "assets").mkdir()
         (self.dir / "assets" / "arch.svg").write_text("<svg/>", encoding="utf-8")
         write_png(self.dir / "assets" / "ok.png", 40, 20)
+        (self.dir / "assets" / "html.png").write_text("<html>404</html>", encoding="utf-8")
         sources = {"eng": {"title": "Event Hubs 운영 가이드", "url": "https://eng.ms/docs/example"}}
         deck = base_deck(
             {"id": "i1", "kind": "image", "title": "구성도", "image": "assets/arch.svg", "own": True, "notes": "구성도입니다."},
             {"id": "i2", "kind": "image", "title": "흐름도", "image": "assets/none.png", "sources": ["unknown"], "notes": "흐름입니다."},
             {"id": "i3", "kind": "image", "title": "정상 이미지", "image": "assets/ok.png", "own": True, "notes": "정상입니다."},
+            {"id": "i4", "kind": "image", "title": "받다 만 이미지", "image": "assets/html.png", "own": True, "notes": "깨진 파일입니다."},
             points("s01", "운영 기준", sources=["eng"]), sources=sources)
         errors = {(rule, sid) for level, rule, sid in self.findings(deck) if level == "error"}
         self.assertEqual(errors, {("image-format", "i1"), ("image-missing", "i2"), ("source-unknown", "i2"),
-                                  ("internal-source", "s01")})
+                                  ("image-format", "i4"), ("internal-source", "s01")})
 
     def test_malformed_input_is_a_deck_error_not_a_crash(self):
         for index, deck in enumerate([

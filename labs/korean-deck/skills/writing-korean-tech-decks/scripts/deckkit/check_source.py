@@ -2,6 +2,8 @@ import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from pptx.parts.image import Image
+
 from .model import Finding, text_fields
 
 HANGUL = re.compile("[가-힣]")
@@ -72,6 +74,15 @@ def is_sentence(text: str) -> bool:
         # Proposals such as 살펴보자 · 시작하자, while nouns such as 사용자 · 관리자 stay terms.
         return prev in "보하가오되두쓰찾읽알넘만"
     return end == "죠"
+
+
+def _readable_image(path: Path) -> bool:
+    """A file that ends in .png but holds an error page or nothing would crash the build later."""
+    try:
+        Image.from_file(str(path)).size
+        return True
+    except Exception:  # Pillow raises many types for broken files
+        return False
 
 
 def _scope(field: str) -> str:
@@ -154,6 +165,8 @@ def check(deck: dict, ruleset: dict, base: Path) -> list:
                     add("image-format", sid, "image", f"PNG, JPG, GIF만 넣을 수 있습니다: {image}", "SVG는 PNG로 변환해 넣기")
                 elif not (base / image).is_file():
                     add("image-missing", sid, "image", f"이미지 파일이 없습니다: {image}")
+                elif not _readable_image(base / image):
+                    add("image-format", sid, "image", f"이미지로 열 수 없는 파일입니다: {image}", "원본 이미지를 다시 받기")
             if not slide.get("sources") and not slide.get("own"):
                 add("image-source", sid, "sources", "이미지 출처가 없습니다.", "sources에 출처 id를 넣거나 직접 만든 그림이면 own: true")
 

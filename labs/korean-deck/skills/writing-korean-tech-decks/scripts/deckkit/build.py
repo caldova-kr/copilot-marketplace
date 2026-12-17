@@ -29,6 +29,13 @@ FOOTERS = (PP_PLACEHOLDER.DATE, PP_PLACEHOLDER.FOOTER, PP_PLACEHOLDER.SLIDE_NUMB
 
 
 def _open_template(path: Path):
+    try:
+        return _read_template(path)
+    except Exception as error:  # zipfile and python-pptx raise many types for broken packages
+        raise DeckError(f"{path}: 템플릿을 열 수 없습니다 ({error}). PowerPoint에서 열어 .pptx로 다시 저장하세요.") from error
+
+
+def _read_template(path: Path):
     data = path.read_bytes()
     if path.suffix.lower() == ".potx":
         source, buffer = zipfile.ZipFile(io.BytesIO(data)), io.BytesIO()

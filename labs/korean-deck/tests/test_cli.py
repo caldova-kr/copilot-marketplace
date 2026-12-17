@@ -73,6 +73,10 @@ class CliTest(DeckCase):
             code, _, err = self.run_cli("check", path)
             self.assertEqual(code, 2)
             self.assertNotIn("Traceback", err)
+        (self.dir / "blocker").write_text("file", encoding="utf-8")
+        code, _, err = self.run_cli("new", self.dir / "blocker" / "sub")
+        self.assertEqual(code, 2)
+        self.assertNotIn("Traceback", err)
         with mock.patch.object(cli.render, "find_soffice", return_value="soffice"), \
                 mock.patch.object(cli.render, "to_pdf", side_effect=subprocess.TimeoutExpired("soffice", 300)):
             self.assertEqual(cli.main(["render", str(self.dir / "x.pptx")]), 2)

@@ -90,8 +90,11 @@ def fraction(box, clip, margin=5):
     bottom = min(box["y"] + box["h"] + margin, clip["y"] + clip["height"])
     if right <= left or bottom <= top:
         return None
-    return [round((left - clip["x"]) / clip["width"], 3), round((top - clip["y"]) / clip["height"], 3),
-            round((right - left) / clip["width"], 3), round((bottom - top) / clip["height"], 3)]
+    x, y = round((left - clip["x"]) / clip["width"], 3), round((top - clip["y"]) / clip["height"], 3)
+    # Rounded separately, x + w could pass 1 and the deck would reject the box; keep it inside.
+    w = min(round((right - left) / clip["width"], 3), round(1 - x, 3))
+    h = min(round((bottom - top) / clip["height"], 3), round(1 - y, 3))
+    return [x, y, w, h]
 
 
 def yaml_text(value):
@@ -109,6 +112,8 @@ def main(argv=None):
     parser.add_argument("--width", type=int, default=1000, help="브라우저 폭(px)")
     parser.add_argument("--channel", default="msedge", help="설치된 브라우저: msedge 또는 chrome")
     args = parser.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="replace")
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
@@ -141,7 +146,7 @@ def main(argv=None):
                 print(f"강조할 문장을 찾지 못했습니다: {text}", file=sys.stderr)
         browser.close()
     print(f"image: {yaml_text(args.out.as_posix())}")
-    print("highlights:")
+    print("highlights:" if highlights else "highlights: []")
     for item in highlights:
         print(f"  - {json.dumps(item)}")
     return 0

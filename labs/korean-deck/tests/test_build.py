@@ -44,7 +44,9 @@ class BuildTest(DeckCase):
 
     def test_unusable_template_or_output_is_a_deck_error(self):
         Presentation().save(str(self.dir / "base.pptx"))
-        for top in ({"template": "없는 파일.pptx"}, {"template": "base.pptx", "layouts": {"compare": "Two Column"}}):
+        (self.dir / "broken.potx").write_bytes(b"not a zip")
+        for top in ({"template": "없는 파일.pptx"}, {"template": "broken.potx"},
+                    {"template": "base.pptx", "layouts": {"compare": "Two Column"}}):
             with self.subTest(top=top), self.assertRaises(model.DeckError):
                 self.build(all_kinds_deck(self.dir, **top))
         path = self.write(all_kinds_deck(self.dir))
