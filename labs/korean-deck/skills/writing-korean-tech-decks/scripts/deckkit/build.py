@@ -352,10 +352,13 @@ class Painter:
         addresses = [self.deck["sources"][key].get("url", "") for key in used]
         slide, box = self.reference_slide()
         # One slide is preferred: body size in one column, then caption size in two columns, then two columns without
-        # the gap between entries; split only if all of them overflow.
+        # the gap between entries, then linked titles without the address line; split only if all of them overflow.
         layouts = [("body", 1, Pt(3)), ("caption", 2, Pt(3)), ("caption", 2, 0)]
         size, columns, spacing = next((layout for layout in layouts if self.reference_fits(entries, box, *layout)),
-                                      layouts[1])
+                                      (None, None, None))
+        if size is None:
+            entries = [(title, "") for title, _ in entries]
+            size, columns, spacing = "caption", 2, 0
         width = Emu(int((box[2] - GAP * (columns - 1)) / columns))
         index = 0
         while index < len(entries):
@@ -374,6 +377,8 @@ class Painter:
                     run = paragraph.add_run()
                     run.text = title
                     self.style(run, size=size)
+                    if not url and addresses[index]:
+                        run.hyperlink.address = addresses[index]  # the title itself opens the page
                     if url:
                         paragraph.add_line_break()
                         link = paragraph.add_run()
