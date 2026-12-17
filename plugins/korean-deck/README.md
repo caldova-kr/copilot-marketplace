@@ -35,8 +35,8 @@ copilot plugin install korean-deck@caldova
 
 | 환경 | 필수 도구 및 버전 | 설치 및 실행 방법 |
 | --- | --- | --- |
-| Windows (PowerShell, WSL 없이) | Python 3.9 이상(Python Launcher `py`), 선택: LibreOffice | 에이전트가 덱 폴더에 `.venv`를 만들고 `.\.venv\Scripts\python.exe -m pip install -r <스킬 폴더>/scripts/requirements.txt`를 실행합니다. |
-| macOS (zsh) | Python 3.9 이상, 선택: LibreOffice | 에이전트가 덱 폴더에 `.venv`를 만들고 `.venv/bin/python -m pip install -r <스킬 폴더>/scripts/requirements.txt`를 실행합니다. |
+| Windows (PowerShell, WSL 없이) | Python 3.9 이상(Python Launcher `py`), 선택: LibreOffice | 에이전트가 덱 폴더에 `.venv`를 만들고 `.\.venv\Scripts\python.exe -m pip install -r "<스킬 폴더>/scripts/requirements.txt"`를 실행합니다. |
+| macOS (zsh) | Python 3.9 이상, 선택: LibreOffice | 에이전트가 덱 폴더에 `.venv`를 만들고 `.venv/bin/python -m pip install -r "<스킬 폴더>/scripts/requirements.txt"`를 실행합니다. |
 
 pip는 PC의 전역 설정을 그대로 따릅니다. 사내 패키지 프록시를 쓰는 PC라면 별도 설정 없이 그 프록시를 거칩니다.
 

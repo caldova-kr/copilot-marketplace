@@ -16,16 +16,16 @@ compatibility: Requires Python 3.9+ with python-pptx, PyYAML and Pygments (scrip
 
 ```powershell
 py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r <skill>/scripts/requirements.txt
-.\.venv\Scripts\python.exe <skill>/scripts/deck.py check deck.yaml
+.\.venv\Scripts\python.exe -m pip install -r "<skill>/scripts/requirements.txt"
+.\.venv\Scripts\python.exe "<skill>/scripts/deck.py" check deck.yaml
 ```
 
 **macOS (zsh)**
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install -r <skill>/scripts/requirements.txt
-.venv/bin/python <skill>/scripts/deck.py check deck.yaml
+.venv/bin/python -m pip install -r "<skill>/scripts/requirements.txt"
+.venv/bin/python "<skill>/scripts/deck.py" check deck.yaml
 ```
 
 이하 `deck.py`는 위 방식으로 실행한다.

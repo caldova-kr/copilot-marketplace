@@ -94,7 +94,7 @@ def load_rules(deck_path: Path, deck: dict) -> dict:
             raise DeckError(f"규칙 {rule_id}: pattern은 정규식 문자열이어야 합니다.")
         try:
             compiled = re.compile(rule["pattern"], re.IGNORECASE if rule.get("ignore_case") else 0)
-        except (re.error, OverflowError) as error:  # huge repeat counts overflow instead of raising re.error
+        except (re.error, OverflowError, RecursionError) as error:  # huge repeats or deep nesting skip re.error
             raise DeckError(f"규칙 {rule_id}: 정규식 오류 - {error}") from error
         patterns.append({**rule, "id": rule_id, "level": level, "scope": scope, "regex": compiled})
     return {"patterns": patterns, "levels": levels, "glossary": glossary, "term_sets": term_sets}

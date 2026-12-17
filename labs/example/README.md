@@ -13,7 +13,9 @@
 
 ## Windows와 macOS에서 사용하기
 
-| 환경 | 필수 도구 및 버전 | 설치 및 실행 방법 |
+플러그인을 지원하는 GitHub Copilot CLI나 VS Code가 설치되어 있다고 가정합니다.
+
+| 환경 | 추가 필수 도구 | 설치 및 실행 방법 |
 | --- | --- | --- |
 | Windows (PowerShell, WSL 없이) | 없음 | 위 설치 명령과 같음 |
 | macOS (zsh) | 없음 | 위 설치 명령과 같음 |

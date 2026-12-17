@@ -206,6 +206,8 @@ def _validate_slide(slide, where, errors):
                     errors.append(f"{where}.panels[{index}].code: 코드 문자열이 필요합니다.")
                 else:
                     panel["code"] = code.replace("\r\n", "\n").rstrip("\n")
+        if "items" in slide:
+            errors.append(f"{where}.items: 코드 패널 두 개를 나란히 둘 때는 items를 쓸 수 없습니다.")
     elif kind == "code":
         code = slide.get("code")
         if not isinstance(code, str) or not code.strip():

@@ -84,7 +84,7 @@ def resolve(deck: dict, template=None) -> dict:
         raise DeckError("theme: font, sizes, colors, background 매핑이 필요합니다.")
     unknown = set(theme) - {"font", "sizes", "colors", "background"}
     if unknown:
-        raise DeckError(f"theme: {', '.join(sorted(unknown))}은(는) 쓸 수 없습니다. 글꼴은 theme.font 하나만 지정합니다.")
+        raise DeckError(f"theme: {', '.join(sorted(map(str, unknown)))}은(는) 쓸 수 없습니다. 글꼴은 theme.font 하나만 지정합니다.")
     if "font" in theme:
         font = theme["font"]
     else:

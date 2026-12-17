@@ -6,7 +6,7 @@
 
 | 출처 | 쓰는 곳 | 조건 |
 | --- | --- | --- |
-| Microsoft Learn 문서의 그림·도식 | 개념·아키텍처 슬라이드 | 페이지 제목과 URL을 `sources`에 기록하고 `license: CC BY 4.0` |
+| Microsoft Learn 문서의 그림·도식 | 개념·아키텍처 슬라이드 | 페이지 제목과 URL을 `sources`에 기록하고 `license: CC BY 4.0`. 제3자 자료이거나 그림에 별도 저작권 고지가 있으면 그 조건을 따름 |
 | [Azure Architecture Center](https://learn.microsoft.com/azure/architecture/) 참조 아키텍처 SVG·Visio | 아키텍처 슬라이드 | 원본 그대로, 출처 페이지 기록 |
 | 제품 아이콘: [Azure](https://learn.microsoft.com/azure/architecture/icons/), [Power Platform](https://learn.microsoft.com/power-platform/guidance/icons), [Dynamics 365](https://learn.microsoft.com/dynamics365/get-started/icons), [Entra](https://learn.microsoft.com/entra/architecture/architecture-icons), [Fabric](https://learn.microsoft.com/fabric/fundamentals/icons) | 다이어그램·구성 설명 | 변형·회전·장식용 사용 금지, 아이콘 옆에 제품명 표기. Entra 아이콘은 마케팅 자료에 쓰지 않음 |
 | [Fluent System Icons](https://github.com/microsoft/fluentui-system-icons) | 범용 픽토그램 | MIT 라이선스. 덱을 배포할 때 저작권 고지와 MIT 허가 문구 전문을 부록 슬라이드나 함께 배포하는 LICENSE 파일에 넣음. 제품 로고 대신 쓰지 않음 |

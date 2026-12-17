@@ -36,7 +36,8 @@ def _em(char: str) -> float:
 
 def _width(text: str, size: int, mono: bool = False) -> float:
     if mono:  # Consolas: every Latin character, space included, is 0.55 em; Hangul falls back to a full em
-        return sum(1.0 if _em(char) == 1.0 else 0.55 for char in text) * size
+        # A tab stops at least four columns on, as code editors and PowerPoint's default stops do.
+        return sum(2.2 if char == "\t" else 1.0 if _em(char) == 1.0 else 0.55 for char in text) * size
     return sum(_em(char) for char in text) * size
 
 
