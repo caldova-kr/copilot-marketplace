@@ -1,4 +1,5 @@
 import copy
+import re
 import unittest
 import zipfile
 from pathlib import Path
@@ -42,23 +43,29 @@ class DiagramTest(DeckCase):
         self.assertEqual([f for f in check_pptx.check(out, deck) if f.level == "error"], [])
         self.assertEqual(pull.roundtrip(out, deck), [])
 
-        # Diagram shapes may overlap each other, but not the slide title.
-        prs = Presentation(str(out))
-        slide = next(slide for slide in prs.slides if any(shape.name == "dgm:title" for shape in slide.shapes))
-        title = next(shape for shape in slide.shapes if shape.name == "dgm:title")
-        label = next(shape for shape in slide.shapes if shape.name.startswith("dgm:_diagram.t"))
-        label.left, label.top = title.left, title.top
-        prs.save(str(out))
-        self.assertIn("overlap", [f.rule for f in check_pptx.check(out, deck) if f.level == "error"])
+    def test_overlaps_are_checked_except_a_badge_on_its_icon(self):
+        path = self.deck(copy.deepcopy(ARCHITECTURE))
+        deck = model.load_deck(path)
 
-        # Two diagram labels on top of each other are an accidental overlap too; only badges are exempt.
-        prs = Presentation(str(out))
-        slide = next(slide for slide in prs.slides if any(shape.name == "dgm:title" for shape in slide.shapes))
-        labels = [shape for shape in slide.shapes if shape.name.startswith("dgm:_diagram.t")]
-        labels[-1].left, labels[-1].top = labels[-2].left, labels[-2].top
-        prs.save(str(out))
-        self.assertIn("overlap", [f.rule for f in check_pptx.check(out, deck) if f.level == "error"
-                                  and f.field.startswith("_diagram.t")])
+        def moved(mover, target_of):
+            """Fresh build, move one shape onto another, return the overlap findings naming that pair."""
+            out = build.build(deck, path, self.dir / "out" / "demo.pptx")
+            prs = Presentation(str(out))
+            slide = next(slide for slide in prs.slides if any(shape.name == "dgm:title" for shape in slide.shapes))
+            shapes = list(slide.shapes)
+            first = next(shape for shape in shapes if mover(shape.name))
+            second = next(shape for shape in shapes if target_of(shape.name, first.name))
+            first.left, first.top = second.left, second.top
+            prs.save(str(out))
+            pair = {first.name, second.name}
+            return [f for f in check_pptx.check(out, deck) if f.rule == "overlap"
+                    and f"dgm:{f.field}" in pair and any(f"'{name}'" in f.message for name in pair)]
+
+        label = lambda name: name.startswith("dgm:_diagram.t")
+        badge = lambda name: re.fullmatch(r"dgm:_diagram\.b\d+", name) is not None
+        self.assertTrue(moved(label, lambda name, _: name == "dgm:title"))  # over the slide title
+        self.assertTrue(moved(label, lambda name, first: label(name) and name != first))  # label on label
+        self.assertTrue(moved(badge, lambda name, _: label(name)))  # a badge away from its own icon
 
     def test_invalid_network_or_reference_is_a_deck_error(self):
         broken = copy.deepcopy(ARCHITECTURE)
@@ -100,6 +107,11 @@ class DiagramTest(DeckCase):
             "true 또는 false": {"global": [{"id": "afd", "icon": "front-door", "name": "AFD", "public": "false"}]},
             "global: 항목 목록": {"global": {}},
             "IPv4": {"regions": [dict(ARCHITECTURE["regions"][0], cidr="::/20")]},
+            "width: 0보다 크고": {"vnet": {"rows": [[dict(ARCHITECTURE["vnet"]["rows"][0][0], width=10 ** 400)]]},
+                               "links": [], "routes": [{"from": "afd", "to": "agc"}]},
+            "함께 그려지는 리전": {"groups": [[{"id": "a", "name": "A", "only": ["kr"], "items": [{"icon": "storage", "name": "S"}]},
+                                       {"id": "b", "name": "B", "only": ["us"], "items": [{"icon": "storage", "name": "S"}]}]],
+                            "links": [{"from": "a", "to": "b"}]},
             "highlight: true 또는 false": {"regions": [dict(ARCHITECTURE["regions"][0], highlight="false")]},
             "size(접두사 길이": {"vnet": {"rows": [[dict(ARCHITECTURE["vnet"]["rows"][0][0], at=True)]]},
                               "links": [], "routes": [{"from": "afd", "to": "agc"}]},

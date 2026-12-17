@@ -269,8 +269,9 @@ def load(path: Path) -> dict:
             subnet = {"kind": "subnet", "name": _texts(raw.get("name"), f"{where}.name", errors),
                       "id": raw.get("id", raw.get("name")), "proposed": _flag(raw, "proposed", where, errors),
                       "width": raw.get("width", 1)}
-            if isinstance(subnet["width"], bool) or not isinstance(subnet["width"], (int, float)) or subnet["width"] <= 0:
-                errors.append(f"{where}.width: 0보다 큰 숫자여야 합니다.")
+            if (isinstance(subnet["width"], bool) or not isinstance(subnet["width"], (int, float))
+                    or not 0 < subnet["width"] <= 100):  # also rejects inf and nan
+                errors.append(f"{where}.width: 0보다 크고 100 이하인 숫자여야 합니다.")
                 subnet["width"] = 1
             size, at = raw.get("size"), raw.get("at")
             if not _integer(size) or not 8 <= size <= 29 or not _integer(at) or at < 0:
@@ -339,6 +340,15 @@ def load(path: Path) -> dict:
         groups.append(parsed)
     arch["groups"] = groups
 
+    # Regions where each id is drawn: VNet ids everywhere, ids in an `only` group just in those regions.
+    everywhere = {region["id"] for region in regions}
+    present = {}
+    for row in groups:
+        for group in row:
+            where_drawn = set(group["only"]) or everywhere
+            for key in [group.get("id")] + [item.get("id") for item in group["items"]]:
+                if key:
+                    present[key] = where_drawn
     arch["routes"], arch["links"] = [], []
     global_ids = {item["id"] for item in arch["global"] if item.get("id")}
     for key in ("routes", "links"):
@@ -369,6 +379,9 @@ def load(path: Path) -> dict:
                 valid = False
             if valid and key == "links" and (link["from"] in global_ids or link["to"] in global_ids):
                 errors.append(f"{where}: links는 리전 안 항목끼리 연결합니다. global 연결은 routes에 적으세요.")
+                valid = False
+            if valid and key == "links" and not (present.get(link["from"], everywhere) & present.get(link["to"], everywhere)):
+                errors.append(f"{where}: {link['from']}와 {link['to']}가 함께 그려지는 리전이 없습니다(only 확인).")
                 valid = False
             if valid:
                 arch[key].append(link)
@@ -467,7 +480,7 @@ class Icons:
 class Canvas:
     def __init__(self, slide, sid, theme, icons, scale):
         self.slide, self.sid, self.theme, self.icons, self.k = slide, sid, theme, icons, scale
-        self.count = self.source_count = 0
+        self.count = self.source_count = self.last_icon = 0
         self.font = theme["font"]
         self.colors = INK
         self.sources = []
@@ -557,13 +570,19 @@ class Canvas:
         self.text(x, y + 0.02, w, text, 6, True, "FFFFFF" if filled else color, PP_ALIGN.CENTER, source=source)
         return w
 
+    def mark(self, shape, badge):
+        if badge:
+            shape.name = f"{self.sid}:{FIELD}.b{self.last_icon}"
+        else:
+            self.last_icon = self.count
+
     def icon(self, name, cx, y, size, badge=False):
-        """badge: a small mark that sits on another icon's corner on purpose (named `_diagram.b<n>`)."""
+        """badge: a small mark on the corner of the icon drawn just before it, named `_diagram.b<that icon's n>` so
+        the deck check allows only that pair to overlap."""
         path = self.icons.find(name)
         if path is None:  # readable stand-in until the official icon folder is set
             shape = self.box(cx - size / 2, y, size, size, fill=PALETTE["white"], line=self.colors["accent"], width=0.75)
-            if badge:
-                shape.name = shape.name.replace(f"{FIELD}.", f"{FIELD}.b", 1)
+            self.mark(shape, badge)
             frame = shape.text_frame
             frame.margin_left = frame.margin_right = frame.margin_top = frame.margin_bottom = 0
             frame.vertical_anchor = MSO_ANCHOR.MIDDLE
@@ -581,8 +600,7 @@ class Canvas:
             # 256 px tall keeps the rounding of the ratio well inside the deck check's 2 % image-ratio limit.
             io.BytesIO(_png(min(1024, max(1, round(256 * width / height))), 256)), self.emu(cx - width / 2),
             self.emu(y + (size - height) / 2), self.emu(width), self.emu(height)))
-        if badge:
-            picture.name = picture.name.replace(f"{FIELD}.", f"{FIELD}.b", 1)
+        self.mark(picture, badge)
         part = self.icons.parts.get(path)
         package = self.slide.part.package
         if part is None or part.package is not package:
@@ -802,7 +820,8 @@ class Layout:
             top += self.s(0.12)
         box = c.icon(item["icon"], cx, top, self.s(size))
         if item["pe"]:
-            c.icon("private-endpoints", box[0] + box[2] + self.s(0.02), top - self.s(0.05), self.s(0.15), badge=True)
+            # The badge stays inside the icon row so it never reaches the title above.
+            c.icon("private-endpoints", box[0] + box[2] + self.s(0.02), top, self.s(0.15), badge=True)
         c.text(cx - width / 2, top + self.s(size) + 0.03, width, item["name"], base,
                color=self.c.colors["accent"] if item["proposed"] else None, align=PP_ALIGN.CENTER, source=True)
         if item.get("id"):
@@ -856,8 +875,7 @@ class Layout:
             size = self.s(0.26)
             icon = c.icon(item["icon"], inner_x + size / 2 + 0.04, top, size)
             if item["pe"]:
-                c.icon("private-endpoints", icon[0] + icon[2] + self.s(0.02), top - self.s(0.05), self.s(0.15),
-                       badge=True)
+                c.icon("private-endpoints", icon[0] + icon[2] + self.s(0.02), top, self.s(0.15), badge=True)
             label_w = inner_w - size - 0.12
             label_h = c.text_height(item["name"], 6.5, label_w)
             c.text(inner_x + size + 0.1, top + max(0, (size - label_h) / 2), label_w, item["name"], 6.5,
