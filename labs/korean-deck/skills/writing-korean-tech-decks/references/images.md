@@ -85,6 +85,8 @@ EngHub MCP 서버가 연결되어 있으면 `search`로 문서를 찾고 `fetch`
 python scripts/capture_page.py "<URL>" assets/redis-license.png --start "<첫 문장 일부>" --end "<마지막 문장 일부>" --highlight "<강조할 문장>"
 ```
 
+표는 시작·끝 문장이 든 셀의 행 전체를 잡는다. 열 제목까지 넣으려면 `--start`에 머리글 셀 문구를 주고, 열이 많으면 `--width`를 넓힌다. 슬라이드에서 읽히도록 필요한 행까지만 캡처한다.
+
 ## 형식
 
 - PNG, JPG, GIF만 넣을 수 있다. SVG는 PNG로 변환해 넣는다.

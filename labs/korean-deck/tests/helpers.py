@@ -90,5 +90,6 @@ def all_kinds_deck(directory: Path, **top):
         {"id": "pan", "kind": "code", "title": "클라이언트 비교", "notes": "두 방식을 나란히 비교합니다.",
          "panels": [{"title": "CLI", "code": "az containerapp up \\\n  --name hello"},
                     {"title": "Bicep", "code": "param name string = 'hello'\nparam image string"}]},
-        **top,
+        **{"sources": {"aca": {"title": "Azure Container Apps 개요", "group": "Container Apps 문서",
+                               "url": "https://learn.microsoft.com/ko-kr/azure/container-apps/overview"}}, **top},
     )

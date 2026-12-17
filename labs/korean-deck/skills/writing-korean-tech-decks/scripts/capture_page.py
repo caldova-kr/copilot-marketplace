@@ -23,7 +23,9 @@ FIND_BLOCK = """
     .filter(el => el.offsetParent !== null && el.innerText && norm(el.innerText).includes(text));
   if (!hits.length) return null;
   hits.sort((a, b) => a.innerText.length - b.innerText.length);
-  const r = hits[0].getBoundingClientRect();
+  // A table cell stands for its whole row, so the capture keeps every column.
+  const block = hits[0].matches('td, th') ? hits[0].closest('tr') : hits[0];
+  const r = block.getBoundingClientRect();
   return {x: r.x + window.scrollX, y: r.y + window.scrollY, w: r.width, h: r.height};
 }
 """

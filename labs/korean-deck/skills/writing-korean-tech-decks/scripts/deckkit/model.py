@@ -273,6 +273,8 @@ def load_deck(path: Path) -> dict:
         source["url"] = _text(source.get("url"), f"sources.{key}.url", errors)
         if source["url"] and not _absolute_url(source["url"]):
             errors.append(f"sources.{key}.url: http:// 또는 https://로 시작하는 전체 주소가 필요합니다.")
+        if "group" in source:
+            source["group"] = _text(source.get("group"), f"sources.{key}.group", errors)
     deck["sources"] = normalized
     deck["sections"] = _texts(_given(deck, "sections", []), "sections", errors, minimum=0)
     if len(set(deck["sections"])) != len(deck["sections"]):

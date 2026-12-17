@@ -406,15 +406,32 @@ class Painter:
         if not used:
             return
         self.dark = False
-        entries = [(f"{number}. {self.deck['sources'][key]['title']}", _short_url(self.deck["sources"][key].get("url", "")))
-                   for number, key in enumerate(used, start=1)]
-        addresses = [self.deck["sources"][key].get("url", "") for key in used]
+        sources = self.deck["sources"]
+        headings = set()
+        if any(sources[key].get("group") for key in used):
+            # Grouped: a bold group name, then one linked title per line under it.
+            groups = {}
+            for key in used:
+                groups.setdefault(sources[key].get("group") or "", []).append(key)
+            entries, addresses = [], []
+            for name, keys in groups.items():
+                if name:
+                    headings.add(len(entries))
+                    entries.append((name, ""))
+                    addresses.append("")
+                entries += [(sources[key]["title"], "") for key in keys]
+                addresses += [sources[key]["url"] for key in keys]
+        else:
+            entries = [(f"{number}. {sources[key]['title']}", _short_url(sources[key].get("url", "")))
+                       for number, key in enumerate(used, start=1)]
+            addresses = [sources[key].get("url", "") for key in used]
         slide, box = self.reference_slide()
         # One slide is preferred: body size in one column, then caption size in two columns, then two columns without
-        # the gap between entries, then linked titles without the address line; split only if all of them overflow.
-        layouts = [("body", 1, Pt(3)), ("caption", 2, Pt(3)), ("caption", 2, 0)]
-        size, columns, spacing = next((layout for layout in layouts if self.reference_fits(entries, box, *layout)),
-                                      (None, None, None))
+        # the gap between entries (three for grouped lists), then linked titles without the address line; split only
+        # if all of them overflow.
+        layouts = [("body", 1, Pt(3)), ("caption", 2, Pt(3)), ("caption", 2, 0)] + ([("caption", 3, 0)] if headings else [])
+        size, columns, spacing = next((layout for layout in layouts
+                                       if self.reference_fits(entries, box, *layout, headings)), (None, None, None))
         if size is None:
             entries = [(title, "") for title, _ in entries]
             size, columns, spacing = "caption", 2, 0
@@ -427,15 +444,19 @@ class Painter:
                 room, first = box[3] - Inches(0.2), index
                 while index < len(entries):
                     needed = self.reference_height(entries[index], width, size, spacing)
+                    if index in headings and index + 1 < len(entries):
+                        # A group name stays with its first document.
+                        needed += self.reference_height(entries[index + 1], width, size, spacing)
                     if index > first and needed > room:
                         break
+                    needed = self.reference_height(entries[index], width, size, spacing)
                     room -= needed
                     title, url = entries[index]
                     paragraph = frame.paragraphs[0] if index == first else frame.add_paragraph()
                     paragraph.space_after = spacing
                     run = paragraph.add_run()
                     run.text = title
-                    self.style(run, size=size)
+                    self.style(run, size=size, bold=index in headings)
                     if not url and addresses[index]:
                         run.hyperlink.address = addresses[index]  # the title itself opens the page
                     if url:
@@ -457,15 +478,17 @@ class Painter:
         slide._element.cSld.set("name", "_references")
         return slide, self.header(slide, {"id": "_references", "title": "참고 문서"})
 
-    def reference_fits(self, entries, box, size, columns, spacing):
+    def reference_fits(self, entries, box, size, columns, spacing, headings=()):
         width = Emu(int((box[2] - GAP * (columns - 1)) / columns))
         heights = [self.reference_height(entry, width, size, spacing) for entry in entries]
         room, column = box[3] - Inches(0.2), 0
         left = room
-        for height in heights:
+        for index, height in enumerate(heights):
             if height > room:
                 return False  # one entry taller than a whole column: try the next layout
-            if height > left:
+            # A group name needs room for its first document too.
+            together = height + (heights[index + 1] if index in headings and index + 1 < len(heights) else 0)
+            if together > left:
                 column, left = column + 1, room
                 if column >= columns:
                     return False
