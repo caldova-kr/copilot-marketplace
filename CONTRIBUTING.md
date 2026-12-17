@@ -4,7 +4,7 @@
 
 ## 배포 기준: Windows와 macOS 모두 지원
 
-실험용과 정식 스킬 모두 **Windows 기본 환경(WSL 없이 PowerShell)과 macOS 터미널(zsh)**에서 같은 요청에 같은 핵심 결과를 제공해야 합니다. 두 환경 중 하나에서만 동작하면 배포하지 않습니다.
+모든 스킬은 실험용을 포함해 **Windows 기본 환경(WSL 없이 PowerShell)과 macOS 터미널(zsh)**에서 같은 요청에 같은 핵심 결과를 제공해야 합니다. 두 환경 중 하나에서만 동작하면 배포하지 않습니다.
 
 - 지침만으로 충분하다면 셸이나 파일 접근을 요구하지 마세요. 지침에 나오는 명령도 호환성 확인 대상입니다.
 - 스크립트는 가급적 Python이나 Node.js로 한 번 작성하고, 필요한 버전과 두 환경의 실행 명령을 명시하세요. 셸 전용 기능이 필요하면 PowerShell과 zsh 양쪽 절차를 제공합니다.
@@ -19,7 +19,7 @@
 
 1. 사용자가 실제로 할 요청 2~3개를 정합니다.
 2. **스킬 없이** 에이전트에게 요청하고 결과를 기록합니다. 반복되는 실패, 빠진 맥락, 사용자가 매번 다시 지시하는 내용이 스킬에 넣을 내용입니다.
-3. 요청과 기대 결과를 스킬 폴더의 `evals/evals.json`에 저장합니다. 실험용은 생략할 수 있지만, 그때도 요청과 기대 결과를 PR 설명에 적어 5단계 비교에 씁니다.
+3. 요청과 기대 결과를 스킬 폴더의 `evals/evals.json`에 저장합니다. `labs/`의 실험용은 생략할 수 있지만, 그때도 요청과 기대 결과를 PR 설명에 적어 5단계 비교에 씁니다.
 4. 실패를 해결하는 데 필요한 지침만 작성합니다.
 5. 같은 요청을 스킬을 적용해 다시 실행하고 기준 결과와 비교합니다. 결과가 좋아질 때까지 지침을 고칩니다.
 
@@ -32,7 +32,7 @@
 }
 ```
 
-실험용은 `evals.json`이 선택 사항이고, 정식 승격 시에는 필수입니다.
+`plugins/`의 스킬은 `evals.json`이 필수이고, `labs/`의 실험용만 선택 사항입니다.
 
 ### 메타데이터
 
@@ -66,29 +66,35 @@ description: Drafts release notes from merged pull requests grouped by change ty
 
 | 구분 | 폴더 | 플러그인 이름 예시 |
 | --- | --- | --- |
+| 기본 | `plugins/my-plugin/` | `my-plugin` |
 | 실험 | `labs/my-plugin/` | `lab-my-plugin` |
-| 정식 | `plugins/my-plugin/` | `my-plugin` |
 
-새 아이디어는 실험용으로 시작하세요. 폴더명과 이름에는 영문 소문자, 숫자와 단어 사이의 하이픈만 사용합니다. `lab-`은 실험용 이름에만 붙입니다.
+새 플러그인은 `plugins/`에 둡니다. 다음처럼 정말 실험적인 것만 `labs/`에 `lab-` 이름으로 올립니다.
+
+- 동작 방식이나 이름이 크게 바뀔 수 있어 사용자가 기대면 안 되는 아이디어
+- 미리 보기 기능이나 바뀔 수 있는 외부 API에 기대는 것
+- 소수에게 먼저 받아 보고 계속 둘지 정할 시도
+
+폴더명과 이름에는 영문 소문자, 숫자와 단어 사이의 하이픈만 사용합니다. `lab-`은 `labs/`의 이름에만 붙입니다.
 
 ## 2. 템플릿 복사하기
 
-저장소 루트에서 새 브랜치를 만들고 다음 예시의 `my-plugin`, `my-skill`을 원하는 이름으로 바꿔 실행하세요. 기존 경로를 덮어쓰지 않도록 먼저 확인합니다.
+저장소 루트에서 새 브랜치를 만들고 다음 예시의 `my-plugin`, `my-skill`을 원하는 이름으로 바꿔 실행하세요. 기존 경로를 덮어쓰지 않도록 먼저 확인합니다. 실험용이면 `plugins` 대신 `labs`를 씁니다.
 
 **Windows (PowerShell)**
 
 ```powershell
-Copy-Item -Recurse templates/plugin labs/my-plugin
-New-Item -ItemType Directory -Path labs/my-plugin/skills
-Copy-Item -Recurse templates/skill labs/my-plugin/skills/my-skill
+Copy-Item -Recurse templates/plugin plugins/my-plugin
+New-Item -ItemType Directory -Path plugins/my-plugin/skills
+Copy-Item -Recurse templates/skill plugins/my-plugin/skills/my-skill
 ```
 
 **macOS (zsh)**
 
 ```sh
-cp -R templates/plugin labs/my-plugin
-mkdir -p labs/my-plugin/skills
-cp -R templates/skill labs/my-plugin/skills/my-skill
+cp -R templates/plugin plugins/my-plugin
+mkdir -p plugins/my-plugin/skills
+cp -R templates/skill plugins/my-plugin/skills/my-skill
 ```
 
 - [plugin.json](templates/plugin/plugin.json): `name`, `version`, `description`을 작성합니다. 설치 명령에 쓰이는 `name`은 카탈로그 전체에서 고유해야 합니다.
@@ -104,14 +110,14 @@ cp -R templates/skill labs/my-plugin/skills/my-skill
 
 ```json
 {
-  "name": "lab-my-plugin",
-  "source": "./labs/my-plugin",
+  "name": "my-plugin",
+  "source": "./plugins/my-plugin",
   "version": "0.1.0",
-  "description": "[실험] 플러그인으로 할 수 있는 일을 한 문장으로 설명합니다."
+  "description": "플러그인으로 할 수 있는 일을 한 문장으로 설명합니다."
 }
 ```
 
-`name`과 `version`은 플러그인의 `plugin.json`과 일치해야 합니다. [플러그인 목록](README.md#플러그인-고르기)에도 링크를 추가하세요.
+실험용은 `name`에 `lab-`, `source`에 `./labs/`, `description` 앞에 `[실험]`을 붙입니다. `name`과 `version`은 플러그인의 `plugin.json`과 일치해야 합니다. [플러그인 목록](README.md#플러그인-고르기)에도 링크를 추가하세요.
 
 ## 4. 검증하고 PR 열기
 
@@ -144,7 +150,7 @@ python scripts/run_plugin_tests.py
 
 Office 파일을 만드는 플러그인은 `tests/samples.py`에 샘플 생성 코드를 두세요. `run_plugin_tests.py --samples out/samples`가 플러그인별로 샘플을 만듭니다. Windows에서는 `.\.venv\Scripts\python.exe scripts/run_plugin_tests.py --samples out/samples`, macOS에서는 `.venv/bin/python scripts/run_plugin_tests.py --samples out/samples`로 실행합니다. CI가 LibreOffice로 렌더링하고 [ooxml-validate](tools/ooxml-validate/)로 PowerPoint 복구 오류를 검사합니다.
 
-GitHub Actions는 Windows와 macOS에서 위 구조 검사와 단위 테스트를 실행합니다. **CI 통과만으로 실제 스킬 동작이 검증되지는 않습니다.** 코드를 검토한 뒤 두 OS에서 각각 `copilot --plugin-dir ./labs/my-plugin`으로 새 세션을 열고 다음을 확인하세요.
+GitHub Actions는 Windows와 macOS에서 위 구조 검사와 단위 테스트를 실행합니다. **CI 통과만으로 실제 스킬 동작이 검증되지는 않습니다.** 코드를 검토한 뒤 두 OS에서 각각 `copilot --plugin-dir ./plugins/my-plugin`으로 새 세션을 열고 다음을 확인하세요.
 
 - [ ] 같은 예시 요청으로 스킬이 호출되고 문서에 적힌 결과가 나옵니다.
 - [ ] 평가 요청(`evals.json` 또는 PR 설명)을 스킬 없이 실행한 결과보다 개선됩니다.
@@ -155,8 +161,8 @@ PR에 Windows와 macOS 각각의 확인 방법과 결과를 적으세요. 한쪽
 
 PR에는 설치할 사람, 바뀐 동작, 확인 방법과 추가 권한을 적습니다. 검증과 리뷰를 거쳐 기본 브랜치에 병합되면 사용자는 카탈로그를 새로고침해 설치할 수 있습니다. 별도 서버 배포는 필요 없습니다.
 
-## 5. 정식으로 승격하기
+## 5. 실험용을 plugins로 옮기기
 
-실험 사용자의 피드백을 반영한 뒤 승격 PR을 엽니다. 각 스킬에 `evals/evals.json`이 있어야 하며, PR에 스킬 적용 전후 결과 비교를 적습니다. `labs/`에서 `plugins/`로 폴더를 옮기고, 플러그인과 카탈로그 양쪽에서 `lab-`을 제거합니다. `source`, 버전, 설명과 문서 링크도 갱신합니다. 리뷰에서는 사용 예의 재현 여부, 권한, 호환성 및 유지보수 담당자를 확인합니다.
+`labs/`의 실험이 계속 둘 만하다고 판단되면 옮기는 PR을 엽니다. 각 스킬에 `evals/evals.json`이 있어야 하며, PR에 스킬 적용 전후 결과 비교를 적습니다. `labs/`에서 `plugins/`로 폴더를 옮기고, 플러그인과 카탈로그 양쪽에서 `lab-`과 설명의 `[실험]`을 제거합니다. `source`, 버전, 설명과 문서 링크도 갱신합니다. 리뷰에서는 사용 예의 재현 여부, 권한, 호환성 및 유지보수 담당자를 확인합니다.
 
-이름이 바뀌면 설치 식별자도 달라집니다. 기존 사용자가 실험판을 제거하고 정식판을 설치하도록 이전 명령을 안내하세요. 자동으로 전환되지 않습니다.
+이름이 바뀌면 설치 식별자도 달라집니다. 기존 사용자가 `lab-` 이름의 플러그인을 제거하고 새 이름으로 설치하도록 이전 명령을 안내하세요. 자동으로 전환되지 않습니다.

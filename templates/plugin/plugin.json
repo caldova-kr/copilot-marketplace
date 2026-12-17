@@ -1,6 +1,6 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "name": "lab-my-plugin",
+  "name": "my-plugin",
   "version": "0.1.0",
-  "description": "[실험] 플러그인으로 할 수 있는 일을 한 문장으로 설명합니다."
+  "description": "플러그인으로 할 수 있는 일을 한 문장으로 설명합니다."
 }

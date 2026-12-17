@@ -1,11 +1,11 @@
-# lab-korean-deck
+# korean-deck
 
-교육 자료나 Microsoft Azure, GitHub 같은 기술 소개 PPT를 한국어로 만들 때 쓰는 실험용 플러그인입니다. 원고 파일 `deck.yaml`을 기준으로 PPT를 다시 만들고, 어색한 한국어와 들쭉날쭉한 서식을 검사합니다.
+교육 자료나 Microsoft Azure, GitHub 같은 기술 소개 PPT를 한국어로 만들 때 쓰는 플러그인입니다. 원고 파일 `deck.yaml`을 기준으로 PPT를 다시 만들고, 어색한 한국어와 들쭉날쭉한 서식을 검사합니다.
 
 ## 설치와 사용
 
 ```sh
-copilot plugin install lab-korean-deck@caldova
+copilot plugin install korean-deck@caldova
 ```
 
 - 지원 클라이언트: GitHub Copilot CLI, VS Code(에이전트 플러그인)

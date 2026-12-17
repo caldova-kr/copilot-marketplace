@@ -1,10 +1,10 @@
-# lab-my-plugin
+# my-plugin
 
 어떤 사용자가 어떤 작업에 쓰는지 한 문장으로 적으세요.
 
 ## 설치와 사용
 
-`copilot plugin install lab-my-plugin@caldova`
+`copilot plugin install my-plugin@caldova`
 
 - 지원 클라이언트:
 - 포함된 스킬 또는 도구:
