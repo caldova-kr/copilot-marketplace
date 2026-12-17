@@ -30,6 +30,7 @@ CHECKS = {
     "image-missing": "error",
     "image-format": "error",
     "image-source": "warn",
+    "diagram-icons": "warn",
 }
 
 

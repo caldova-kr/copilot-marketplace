@@ -45,12 +45,23 @@ class DiagramTest(DeckCase):
         broken["vnet"]["rows"][0][1]["items"].append([])  # empty stack
         broken["vnet"]["rows"][0][1]["items"][0][0]["items"].append(None)  # null item inside a group
         broken["vnet"]["rows"][1][1]["at"] = 10 ** 12  # far outside; computed, not enumerated
-        broken["naming"] = "{type}-{unknown}"
+        broken["naming"] = "{type}-{workload.foo}"
+        broken["global"][0]["id"] = ["afd"]  # a list where an id belongs
+        broken["links"].append({"from": ["agc"], "to": "api"})
+        broken["groups"][0][0]["flows"].append([["evh"], "st"])
+        broken["groups"][0][0]["only"] = [["kr"]]
         with self.assertRaises(model.DeckError) as caught:
             model.load_deck(self.deck(broken))
         text = str(caught.exception)
-        for expected in ("/26", "범위 밖", "없는-id", "쌓을 항목", "icon, name", "naming"):
+        for expected in ("/26", "snet-aks(/22 9번째)", "snet-pe(/24 1000000000000번째)", "없는-id", "쌓을 항목",
+                         "icon, name", "naming", "global[0].id", "글자 하나씩", "flows", "only"):
             self.assertIn(expected, text)
+
+        misplaced = copy.deepcopy(ARCHITECTURE)
+        misplaced["links"].append({"from": "afd", "to": "agc"})  # Global connections belong in routes
+        with self.assertRaises(model.DeckError) as caught:
+            model.load_deck(self.deck(misplaced))
+        self.assertIn("routes에 적으세요", str(caught.exception))
 
         alias = copy.deepcopy(ARCHITECTURE)
         alias["vnet"]["rows"][0][0]["size"] = 25  # icon: agc is Application Gateway for Containers, needs /24
@@ -63,12 +74,16 @@ class DiagramTest(DeckCase):
         deck = model.load_deck(path)
         out = build.build(deck, path, self.dir / "out" / "demo.pptx")
         prs = Presentation(str(out))
-        shape = next(shape for slide in prs.slides for shape in slide.shapes
-                     if shape.has_text_frame and shape.text_frame.text == "Event Hubs")
-        shape.text_frame.paragraphs[0].runs[0].text = "Event Hubs Premium"
+        self.assertEqual(pull.roundtrip(out, deck, self.dir), [])
+        texts = [shape for slide in prs.slides for shape in slide.shapes if shape.has_text_frame]
+        next(shape for shape in texts if shape.text_frame.text == "Event Hubs").text_frame.paragraphs[0].runs[0].text = \
+            "Event Hubs Premium"
+        deleted = next(shape for shape in texts if shape.text_frame.text == "Storage")
+        deleted._element.getparent().remove(deleted._element)
         prs.save(str(out))
-        changes = [(c.before, c.after) for c in pull.diff(out, deck) if c.field.startswith("diagram")]
-        self.assertIn(("Event Hubs", "Event Hubs Premium"), changes)
+        changes = [(c.kind, c.before, c.after) for c in pull.diff(out, deck, self.dir) if c.field.startswith("diagram")]
+        self.assertIn(("changed", "Event Hubs", "Event Hubs Premium"), changes)
+        self.assertIn(("removed", "Storage", ""), changes)
 
     def test_legend_is_drawn_without_global_strip(self):
         architecture = copy.deepcopy(ARCHITECTURE)

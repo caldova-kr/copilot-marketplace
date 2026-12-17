@@ -81,12 +81,12 @@ def cmd_build(args) -> int:
     build.build(deck, deck_path, out)
     print(f"생성: {out}")
     # Read the built deck back and compare it with the source, so dropped body text or notes can't pass silently.
-    return report(findings + check_pptx.check(out, deck) + pull.roundtrip(out, deck))
+    return report(findings + check_pptx.check(out, deck) + pull.roundtrip(out, deck, deck_path.resolve().parent))
 
 
 def cmd_pull(args) -> int:
     _, deck, _ = load(args.deck)
-    changes = pull.diff(Path(args.pptx), deck)
+    changes = pull.diff(Path(args.pptx), deck, Path(args.deck).resolve().parent)
     if not changes:
         print("원고와 차이가 없습니다.")
     for change in changes:

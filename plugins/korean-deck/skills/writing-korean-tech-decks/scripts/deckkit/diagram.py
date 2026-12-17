@@ -7,6 +7,7 @@ orthogonal connectors. Shapes are named `<slide id>:_diagram.<n>` so deck checks
 import io
 import ipaddress
 import re
+import string
 import struct
 import zlib
 from pathlib import Path
@@ -44,6 +45,9 @@ LINKS = {  # type: (color, dashed, both ends, legend)
     "data": ("2E75B6", True, False, "데이터"),
 }
 GROUP_STYLES = ("plain", "api", "worker")
+# The diagram draws on its own light backgrounds, so its text colors don't follow (possibly dark) deck themes.
+INK = {"text": "1F1F1F", "muted": "595959", "accent": "0F6CBD"}
+NAMING_FIELDS = {"type", "workload", "environment", "location"}
 # Minimum sizes Azure requires for reserved or delegated subnets.
 MIN_PREFIX = {"AzureFirewallSubnet": 26, "AzureFirewallManagementSubnet": 26, "AzureBastionSubnet": 26,
               "GatewaySubnet": 27}
@@ -103,6 +107,7 @@ def _register(entry, where, errors, ids):
         return
     if not isinstance(key, str) or not ID_RE.fullmatch(key):
         errors.append(f"{where}.id: 영문, 숫자, -, _ 로 된 id가 필요합니다.")
+        entry["id"] = None  # keep later reference checks away from unhashable values
     elif key in ids:
         errors.append(f"{where}.id: 중복된 id {key}")
     else:
@@ -166,8 +171,12 @@ def load(path: Path) -> dict:
         "base": path.resolve().parent,
     }
     try:
-        arch["naming"].format(type="rg", workload="w", environment="e", location="l")
-    except (KeyError, IndexError, ValueError):
+        fields = [(name, spec, conversion) for _, name, spec, conversion in string.Formatter().parse(arch["naming"])
+                  if name is not None]
+        valid = all(name in NAMING_FIELDS and not spec and not conversion for name, spec, conversion in fields)
+    except ValueError:
+        valid = False
+    if not valid:
         errors.append("naming: {type}, {workload}, {environment}, {location}만 쓰는 이름 형식이어야 합니다.")
         arch["naming"] = "{type}-{workload}-{environment}-{location}-001"
     icons = data.get("icons", [])
@@ -291,7 +300,8 @@ def load(path: Path) -> dict:
                      "id": raw.get("id"), "items": _items(items, where, errors, ids),
                      "only": raw.get("only") or [], "flows": raw.get("flows") or []}
             _register(group, where, errors, ids)
-            if not isinstance(group["only"], list) or any(key not in seen_regions for key in group["only"]):
+            if not isinstance(group["only"], list) or any(not isinstance(key, str) or key not in seen_regions
+                                                          for key in group["only"]):
                 errors.append(f"{where}.only: regions의 id 목록이어야 합니다.")
                 group["only"] = []
             parsed.append(group)
@@ -299,28 +309,48 @@ def load(path: Path) -> dict:
     arch["groups"] = groups
 
     arch["routes"], arch["links"] = [], []
+    global_ids = {item["id"] for item in arch["global"] if item.get("id")}
     for key in ("routes", "links"):
-        for n, raw in enumerate(data.get(key) or []):
+        raw_links = data.get(key) or []
+        if not isinstance(raw_links, list):
+            errors.append(f"{key}: from, to 매핑의 목록이 필요합니다.")
+            raw_links = []
+        for n, raw in enumerate(raw_links):
             where = f"{key}[{n}]"
             if not isinstance(raw, dict):
                 errors.append(f"{where}: from, to 매핑이 필요합니다.")
                 continue
             link = {"from": raw.get("from"), "to": raw.get("to"), "type": raw.get("type", "inbound")}
+            if not all(isinstance(link[end], str) for end in ("from", "to", "type")):
+                errors.append(f"{where}: from, to, type은 글자 하나씩이어야 합니다.")
+                continue
+            valid = True
             for end in ("from", "to"):
                 if link[end] not in ids:
                     errors.append(f"{where}.{end}: 정의되지 않은 id입니다: {link[end]}")
+                    valid = False
             if link["type"] not in LINKS:
                 errors.append(f"{where}.type: {', '.join(LINKS)} 중 하나여야 합니다.")
-            arch[key].append(link)
-    global_ids = {item["id"] for item in arch["global"] if item and item.get("id")}
-    for route in arch["routes"]:
-        if route["from"] not in global_ids:
-            errors.append(f"routes: from은 global 항목 id여야 합니다: {route['from']}")
+                valid = False
+            # routes start in the Global strip and end in a region; links stay inside a region.
+            if valid and key == "routes" and (link["from"] not in global_ids or link["to"] in global_ids):
+                errors.append(f"{where}: routes는 global 항목에서 리전 항목으로 연결합니다: {link['from']} → {link['to']}")
+                valid = False
+            if valid and key == "links" and (link["from"] in global_ids or link["to"] in global_ids):
+                errors.append(f"{where}: links는 리전 안 항목끼리 연결합니다. global 연결은 routes에 적으세요.")
+                valid = False
+            if valid:
+                arch[key].append(link)
     for group_row in groups:
         for group in group_row:
             names = {item["id"] for item in group["items"] if item and item.get("id")}
-            for flow in group["flows"]:
-                if not (isinstance(flow, list) and len(flow) == 2 and all(end in names for end in flow)):
+            flows = group["flows"] if isinstance(group["flows"], list) else [group["flows"]]
+            group["flows"] = []
+            for flow in flows:
+                if isinstance(flow, list) and len(flow) == 2 and all(isinstance(end, str) and end in names
+                                                                     for end in flow):
+                    group["flows"].append(flow)
+                else:
                     errors.append(f"groups.{group['name']}.flows: 같은 묶음 안 항목 id 두 개를 [from, to]로 적습니다: {flow}")
     if errors:
         raise DeckError([f"{path}: {message}" for message in errors])
@@ -393,11 +423,13 @@ class Canvas:
         self.slide, self.sid, self.theme, self.icons, self.k = slide, sid, theme, icons, scale
         self.count = 0
         self.font = theme["font"]
-        self.colors = theme["colors"]
+        self.colors = INK
+        self.sources = []
 
-    def name(self, shape):
+    def name(self, shape, source=False):
+        """Text from architecture.yaml gets a `t` so `pull` can compare it with a fresh drawing."""
         self.count += 1
-        shape.name = f"{self.sid}:{FIELD}.{self.count}"
+        shape.name = f"{self.sid}:{FIELD}.{'t' if source else ''}{self.count}"
         return shape
 
     @staticmethod
@@ -421,11 +453,11 @@ class Canvas:
         return self.lines(text, base, width) * self.line_height(base) + 0.02
 
     def text(self, x, y, w, text, base=6.5, bold=False, color=None, align=PP_ALIGN.LEFT, source=False):
-        """source: text from architecture.yaml; kept as alt text so `pull` can report PowerPoint edits."""
+        """source: text from architecture.yaml, which `pull` compares with a fresh drawing."""
         h = self.text_height(text, base, w)
-        shape = self.name(self.slide.shapes.add_textbox(self.emu(x), self.emu(y), self.emu(w), self.emu(h)))
+        shape = self.name(self.slide.shapes.add_textbox(self.emu(x), self.emu(y), self.emu(w), self.emu(h)), source)
         if source:
-            shape._element.xpath("./p:nvSpPr/p:cNvPr")[0].set("descr", text)
+            self.sources.append(text)
         frame = shape.text_frame
         frame.word_wrap = True
         frame.auto_size = MSO_AUTO_SIZE.NONE
@@ -556,6 +588,7 @@ class Layout:
     def __init__(self, canvas, arch):
         self.c, self.arch, self.k = canvas, arch, canvas.k
         self.rects = {}
+        self.parents = {}  # item id -> box of the subnet holding it; routes end at that edge
 
     # sizes in inches at the current scale
     def s(self, value):
@@ -594,7 +627,7 @@ class Layout:
         if entry["kind"] == "group":
             slot = width / max(len(entry["items"]), 1)
             label = max(self.label_lines(item["name"], slot, 5.5) for item in entry["items"])
-            return self.c.line_height(6) + 0.03 + self.s(0.2) + label + 0.04
+            return self.group_title(entry, width, 6) + self.public(entry) + self.s(0.2) + label + 0.04
         if entry["kind"] == "pool":
             return self.c.line_height(5.5) + self.s(0.2) + 0.06
         return self.s(0.26) + 0.03 + self.label_lines(entry["name"], width) + (self.s(0.12) if entry["public"] else 0)
@@ -633,10 +666,17 @@ class Layout:
                 rows.append(kept)
         return rows
 
+    def group_title(self, group, width, base):
+        """Title block height; long names wrap, so icons start below the real title."""
+        return self.c.text_height(group["name"], base, width - 0.12) + 0.01
+
+    def public(self, group):
+        return self.s(0.12) if any(item["public"] for item in group["items"]) else 0
+
     def group_height(self, group, width):
         slot = width / max(len(group["items"]), 1)
         label = max(self.label_lines(item["name"], slot) for item in group["items"])
-        return self.c.line_height(6.5) + 0.04 + self.s(0.26) + 0.03 + label + 0.05
+        return self.group_title(group, width, 6.5) + 0.01 + self.public(group) + self.s(0.26) + 0.03 + label + 0.05
 
     def block_height(self, region, width):
         head = self.c.line_height(8.5) + 0.06
@@ -682,7 +722,7 @@ class Layout:
             c.text(x + 0.05, y + 0.02, width - 0.1, entry["name"], 6, True, source=True)
             slot = width / len(entry["items"])
             for n, item in enumerate(entry["items"]):
-                self.draw_item(item, x + slot * (n + 0.5), y + c.line_height(6) + 0.03, slot, 0.2, 5.5)
+                self.draw_item(item, x + slot * (n + 0.5), y + self.group_title(entry, width, 6), slot, 0.2, 5.5)
             if entry.get("id"):
                 self.rects[entry["id"]] = (x, y, width, h)
             return
@@ -721,6 +761,7 @@ class Layout:
                    color=c.colors["accent"] if item["proposed"] else None, source=True)
             if item.get("id"):
                 self.rects[item["id"]] = icon
+                self.parents[item["id"]] = (x, y, w, h)
             if subnet.get("id"):
                 self.rects[subnet["id"]] = (x, y, w, h)
             return
@@ -729,10 +770,13 @@ class Layout:
             inner_x += width + 0.06 * self.k
         if subnet.get("id"):
             self.rects[subnet["id"]] = (x, y, w, h)
+        for item in _walk_items(subnet["entries"]):
+            if item.get("id"):
+                self.parents[item["id"]] = (x, y, w, h)
 
     def draw_block(self, region, x, y, w, h):
         c = self.c
-        self.rects = {}
+        self.rects, self.parents = {}, {}
         c.box(x, y, w, h, line=PALETTE["region"], width=1.25, dash=MSO_LINE.ROUND_DOT)
         title_w = min(c.width(region["label"], 8.5) + 0.04, w - 0.16)
         c.text(x + 0.08, y + 0.03, title_w, region["label"], 8.5, True, PALETTE["vnet"], source=True)
@@ -743,7 +787,7 @@ class Layout:
         rg_x, rg_w = x + 0.06, w - 0.12
         c.box(rg_x, top, rg_w, y + h - 0.06 - top, fill=PALETTE["rg_fill"], line=PALETTE["rg"], width=1.0)
         c.icon("resource-groups", rg_x + 0.12, top + 0.04, self.s(0.15))
-        c.text(rg_x + 0.24, top + 0.04, rg_w - 0.3, resource_name(self.arch, "rg", region), 7, True)
+        c.text(rg_x + 0.24, top + 0.04, rg_w - 0.3, resource_name(self.arch, "rg", region), 7, True, source=True)
         top += self.heading(self.names("rg"), 7, rg_w - 0.3) + 0.02
         vx, vw = rg_x + 0.06, rg_w - 0.12
         inner = vw - 0.16
@@ -754,7 +798,8 @@ class Layout:
         vnet_h = vnet_head + sum(row_heights) + 0.06 * (len(row_heights) - 1) + 0.08
         c.box(vx, top, vw, vnet_h, fill=PALETTE["white"], line=PALETTE["vnet"], width=2.0)
         c.icon("virtual-networks", vx + 0.12, top + 0.04, self.s(0.15))
-        c.text(vx + 0.24, top + 0.04, vw - 0.3, f"{resource_name(self.arch, 'vnet', region)}  {region['cidr']}", 6.5, True)
+        c.text(vx + 0.24, top + 0.04, vw - 0.3, f"{resource_name(self.arch, 'vnet', region)}  {region['cidr']}", 6.5, True,
+               source=True)
         ry = top + vnet_head
         for row, row_h in zip(self.arch["rows"], row_heights):
             sx = vx + 0.08
@@ -772,7 +817,8 @@ class Layout:
                 c.text(gx + 0.06, top + 0.03, gw - 0.12, group["name"], 6.5, True, c.colors["muted"], source=True)
                 slot = gw / len(group["items"])
                 for n, item in enumerate(group["items"]):
-                    self.draw_item(item, gx + slot * (n + 0.5), top + c.line_height(6.5) + 0.04, slot, region=region)
+                    self.draw_item(item, gx + slot * (n + 0.5), top + self.group_title(group, gw, 6.5) + 0.01, slot,
+                                   region=region)
                 for start, end in group["flows"]:
                     a, b = self.rects[start], self.rects[end]
                     c.path(elbow(a, b), "inbound", 1.0)
@@ -783,7 +829,7 @@ class Layout:
         for link in self.arch["links"]:
             if link["from"] in self.rects and link["to"] in self.rects:
                 c.path(elbow(self.rects[link["from"]], self.rects[link["to"]]), link["type"])
-        return dict(self.rects)
+        return dict(self.rects), dict(self.parents)
 
 
 def legend(c, arch, used, x=0.0, y=0.0, draw=True):
@@ -825,13 +871,14 @@ def legend(c, arch, used, x=0.0, y=0.0, draw=True):
     return cursor - x
 
 
+def global_item_width(c, item):
+    """Advance for one Global item (icon, name, optional Public tag, gap); drawing and measuring share it."""
+    width = 0.4 * c.k + c.width(item["name"], 7) + 0.04 + 0.25 * c.k
+    return width + (c.width("Public", 6) + 0.18 if item["public"] else 0)
+
+
 def global_width(c, arch):
-    width = 0.2 + c.width("Internet · Global", 6.5)
-    for item in arch["global"]:
-        width += 0.4 * c.k + c.width(item["name"], 7) + 0.04 + 0.25 * c.k
-        if item["public"]:
-            width += c.width("Public", 6) + 0.18
-    return width
+    return 0.2 + c.width("Internet · Global", 6.5) + sum(global_item_width(c, item) for item in arch["global"])
 
 
 def _all_items(arch):
@@ -842,6 +889,19 @@ def _all_items(arch):
     for row in arch["groups"]:
         for group in row:
             yield from (item for item in group["items"] if item)
+
+
+def source_texts(arch):
+    """Every name the diagram shows from architecture.yaml, for the deck's wording rules."""
+    yield from (region[key] for region in arch["regions"] for key in ("label", "tag") if region[key])
+    if arch["subscription"]:
+        yield arch["subscription"]
+    yield from (item["name"] for item in _all_items(arch))
+    for row in arch["rows"]:
+        for subnet in row:
+            yield subnet["name"]
+            yield from (entry["name"] for entry in _walk_items(subnet["entries"]) if entry["kind"] in ("group", "pool"))
+    yield from (group["name"] for row in arch["groups"] for group in row)
 
 
 def icon_names(arch):
@@ -883,7 +943,7 @@ def render(painter, slide, spec, box):
         legend_w = legend(canvas, arch, used, draw=False)
         inline = bool(strip_h) and global_width(canvas, arch) + legend_w + 0.25 <= w
         legend_h = 0 if inline else canvas.line_height(6.5) + 0.06 + 0.08
-        lanes = len(regions) if arch["routes"] else 0
+        lanes = len(regions) * len(arch["routes"])
         top = y + legend_h + strip_h + (LANE * lanes + 0.08 if lanes else 0.06)
         outer = canvas.line_height(7.5) + 0.1 if arch["subscription"] else 0
         inset = 0.12 if outer else 0
@@ -891,11 +951,12 @@ def render(painter, slide, spec, box):
         heights = [layout.block_height(region, col_w) for region in regions]
         block_h = max(heights)
         needed = (top - y) + outer + block_h + (0.08 if outer else 0)
-        if needed <= h + 0.01:
+        wide = max(global_width(canvas, arch) if strip_h else 0, legend_w + 0.16)
+        if needed <= h + 0.01 and wide <= w + 0.01:
             break
     else:
-        raise DeckError(f"{spec['id']}: 구성도가 슬라이드 본문에 들어가지 않습니다(필요 {needed:.1f}in, 가능 {h:.1f}in). "
-                        "regions로 리전을 나눠 그리거나 서브넷 항목·묶음을 줄이세요.")
+        raise DeckError(f"{spec['id']}: 구성도가 슬라이드 본문에 들어가지 않습니다(높이 {needed:.1f}/{h:.1f}in, "
+                        f"너비 {wide:.1f}/{w:.1f}in). regions로 리전을 나눠 그리거나 항목·묶음·global 항목을 줄이세요.")
 
     # Legend, then the Internet · Global strip
     globals_ = {}
@@ -907,7 +968,7 @@ def render(painter, slide, spec, box):
         mid = y + strip_h / 2
         tag = "Internet · Global"
         canvas.text(x + 0.08, mid - canvas.line_height(6.5) / 2, canvas.width(tag, 6.5) + 0.04, tag, 6.5, True,
-                    painter.theme["colors"]["muted"])
+                    canvas.colors["muted"])
         cursor = x + 0.2 + canvas.width(tag, 6.5)
         for item in arch["global"]:
             width = canvas.width(item["name"], 7) + 0.04
@@ -919,36 +980,57 @@ def render(painter, slide, spec, box):
                             PALETTE["public"], filled=True)
             if item.get("id"):
                 globals_[item["id"]] = icon
-            cursor += 0.4 * k + width + 0.25 * k
+            cursor += global_item_width(canvas, item)
         if inline:
             legend(canvas, arch, used, x + w - legend_w - 0.08, mid - (canvas.line_height(6.5) + 0.06) / 2)
     if outer:
         canvas.box(x, top, w, outer + block_h + 0.08, fill=PALETTE["sub_fill"])
-        canvas.icon("subscriptions", x + 0.14, top + 0.04, 0.17 * k)
-        canvas.text(x + 0.28, top + 0.05, w - 0.4, arch["subscription"], 7.5, True, source=True)
+        # Inset past the first region's route edge so the incoming path doesn't cross the icon.
+        canvas.icon("subscriptions", x + 0.24, top + 0.04, 0.17 * k)
+        canvas.text(x + 0.38, top + 0.05, w - 0.5, arch["subscription"], 7.5, True, source=True)
     bx = x + (0.06 if outer else 0)
     region_rects = []
     for region, height in zip(regions, heights):
-        rects = layout.draw_block(region, bx, top + outer, col_w, block_h)
-        region_rects.append((region, bx, top + outer, rects))
+        rects, parents = layout.draw_block(region, bx, top + outer, col_w, block_h)
+        region_rects.append((region, bx, rects, parents))
         bx += col_w + gap
 
-    # Global routes: one separate path per region (residency routing, not load balancing).
+    # Global routes: one separate path per region (residency routing, not load balancing). Every route and region
+    # pair gets its own lane, and the path stops at the edge of the subnet holding the target, so it never runs
+    # over the icons in front of it.
+    lane_base = 0
     for route in arch["routes"]:
         source = globals_.get(route["from"])
         if source is None:
             continue
         sx0, sy0, sw0, sh0 = source
         center = sx0 + sw0 / 2
-        targets = [(region, left, rects[route["to"]]) for region, left, _, rects in region_rects if route["to"] in rects]
-        lefts = sorted([t for t in targets if t[1] + 0.04 < center], key=lambda t: t[1])
-        rights = sorted([t for t in targets if t[1] + 0.04 >= center], key=lambda t: -t[1])
+        targets = [(left, rects[route["to"]], parents.get(route["to"], rects[route["to"]]))
+                   for _, left, rects, parents in region_rects if route["to"] in rects]
+        lefts = sorted([t for t in targets if t[0] + 0.04 < center], key=lambda t: t[0])
+        rights = sorted([t for t in targets if t[0] + 0.04 >= center], key=lambda t: -t[0])
         spread = min(0.12 * k, max(sw0, 0.2) / (len(targets) + 1))
         for side, group in ((-1, lefts), (1, rights)):
-            for lane, (region, left, target) in enumerate(group):
-                start = center + side * spread * (len(group) - lane) * (0.5 if side < 0 else 0.5)
-                lane_y = y + strip_h + 0.05 + LANE * lane
+            for lane, (left, target, holder) in enumerate(group):
+                start = center + side * spread * (len(group) - lane) * 0.5
+                lane_y = y + strip_h + 0.05 + LANE * (lane_base + lane)
                 edge = left + 0.035
-                tx, ty, tw, th = target
-                canvas.path([(start, sy0 + sh0 + 0.02), (start, lane_y), (edge, lane_y), (edge, ty + th / 2),
-                             (tx - 0.03, ty + th / 2)], route["type"])
+                ty = target[1] + target[3] / 2
+                canvas.path([(start, sy0 + sh0 + 0.02), (start, lane_y), (edge, lane_y), (edge, ty),
+                             (holder[0] - 0.02, ty)], route["type"])
+        lane_base += max(len(lefts), len(rights))
+    return canvas.sources
+
+
+def expected_texts(base, spec, theme):
+    """Text a fresh drawing of the slide shows from architecture.yaml; `pull` compares edited slides with it."""
+    from pptx import Presentation
+
+    class _Painter:
+        pass
+
+    painter = _Painter()
+    painter.base, painter.theme = Path(base), theme
+    prs = Presentation()
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    return render(painter, slide, spec, (0, 0, Emu(int(100 * EMU)), Emu(int(100 * EMU))))

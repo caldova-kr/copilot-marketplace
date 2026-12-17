@@ -24,7 +24,7 @@ class BuildTest(DeckCase):
     def assert_clean(self, deck, out):
         Presentation(str(out))  # opens
         self.assertEqual([(f.rule, f.slide_id, f.field) for f in check_pptx.check(out, deck) if f.level == "error"], [])
-        self.assertEqual(pull.roundtrip(out, deck), [])
+        self.assertEqual(pull.roundtrip(out, deck, self.dir), [])
 
     def test_every_preset_builds_a_clean_deck(self):
         for preset in theme.presets():
