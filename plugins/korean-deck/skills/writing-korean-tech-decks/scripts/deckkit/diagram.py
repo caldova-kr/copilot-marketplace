@@ -45,6 +45,7 @@ LINKS = {  # type: (color, dashed, both ends, legend)
     "data": ("2E75B6", True, False, "데이터"),
 }
 GROUP_STYLES = ("plain", "api", "worker")
+FLOW = "inbound"  # line type for flows inside a group
 # The diagram draws on its own light backgrounds, so its text colors don't follow (possibly dark) deck themes.
 INK = {"text": "1F1F1F", "muted": "595959", "accent": "0F6CBD"}
 NAMING_FIELDS = {"type", "workload", "environment", "location"}
@@ -556,10 +557,13 @@ class Canvas:
         self.text(x, y + 0.02, w, text, 6, True, "FFFFFF" if filled else color, PP_ALIGN.CENTER, source=source)
         return w
 
-    def icon(self, name, cx, y, size):
+    def icon(self, name, cx, y, size, badge=False):
+        """badge: a small mark that sits on another icon's corner on purpose (named `_diagram.b<n>`)."""
         path = self.icons.find(name)
         if path is None:  # readable stand-in until the official icon folder is set
             shape = self.box(cx - size / 2, y, size, size, fill=PALETTE["white"], line=self.colors["accent"], width=0.75)
+            if badge:
+                shape.name = shape.name.replace(f"{FIELD}.", f"{FIELD}.b", 1)
             frame = shape.text_frame
             frame.margin_left = frame.margin_right = frame.margin_top = frame.margin_bottom = 0
             frame.vertical_anchor = MSO_ANCHOR.MIDDLE
@@ -577,6 +581,8 @@ class Canvas:
             # 256 px tall keeps the rounding of the ratio well inside the deck check's 2 % image-ratio limit.
             io.BytesIO(_png(min(1024, max(1, round(256 * width / height))), 256)), self.emu(cx - width / 2),
             self.emu(y + (size - height) / 2), self.emu(width), self.emu(height)))
+        if badge:
+            picture.name = picture.name.replace(f"{FIELD}.", f"{FIELD}.b", 1)
         part = self.icons.parts.get(path)
         package = self.slide.part.package
         if part is None or part.package is not package:
@@ -796,7 +802,7 @@ class Layout:
             top += self.s(0.12)
         box = c.icon(item["icon"], cx, top, self.s(size))
         if item["pe"]:
-            c.icon("private-endpoints", box[0] + box[2] + self.s(0.02), top - self.s(0.05), self.s(0.15))
+            c.icon("private-endpoints", box[0] + box[2] + self.s(0.02), top - self.s(0.05), self.s(0.15), badge=True)
         c.text(cx - width / 2, top + self.s(size) + 0.03, width, item["name"], base,
                color=self.c.colors["accent"] if item["proposed"] else None, align=PP_ALIGN.CENTER, source=True)
         if item.get("id"):
@@ -850,7 +856,8 @@ class Layout:
             size = self.s(0.26)
             icon = c.icon(item["icon"], inner_x + size / 2 + 0.04, top, size)
             if item["pe"]:
-                c.icon("private-endpoints", icon[0] + icon[2] + self.s(0.02), top - self.s(0.05), self.s(0.15))
+                c.icon("private-endpoints", icon[0] + icon[2] + self.s(0.02), top - self.s(0.05), self.s(0.15),
+                       badge=True)
             label_w = inner_w - size - 0.12
             label_h = c.text_height(item["name"], 6.5, label_w)
             c.text(inner_x + size + 0.1, top + max(0, (size - label_h) / 2), label_w, item["name"], 6.5,
@@ -919,7 +926,7 @@ class Layout:
                                    region=region)
                 for start, end in group["flows"]:
                     a, b = self.rects[start], self.rects[end]
-                    c.path(elbow(a, b), "inbound", 1.0)
+                    c.path(elbow(a, b), FLOW, 1.0)
                 if group.get("id"):
                     self.rects[group["id"]] = (gx, top, gw, row_h)
                 for item in group["items"]:
@@ -1053,6 +1060,8 @@ def render(painter, slide, spec, box):
     ids = [{item["id"] for item in items if item.get("id")} for items in visible]
     used = {route["type"] for route in arch["routes"] if any(route["to"] in seen for seen in ids)}
     used |= {link["type"] for link in arch["links"] if any(link["from"] in seen and link["to"] in seen for seen in ids)}
+    if any(item["kind"] == "group" and item.get("flows") for items in visible for item in items):
+        used.add(FLOW)
     shown = list(arch["global"]) + [item for items in visible for item in items if item["kind"] == "item"]
     ceiling = SCALE.get(len(regions), 1.0)
     # Start from the size the region count allows and step down to the base size before giving up.

@@ -51,6 +51,15 @@ class DiagramTest(DeckCase):
         prs.save(str(out))
         self.assertIn("overlap", [f.rule for f in check_pptx.check(out, deck) if f.level == "error"])
 
+        # Two diagram labels on top of each other are an accidental overlap too; only badges are exempt.
+        prs = Presentation(str(out))
+        slide = next(slide for slide in prs.slides if any(shape.name == "dgm:title" for shape in slide.shapes))
+        labels = [shape for shape in slide.shapes if shape.name.startswith("dgm:_diagram.t")]
+        labels[-1].left, labels[-1].top = labels[-2].left, labels[-2].top
+        prs.save(str(out))
+        self.assertIn("overlap", [f.rule for f in check_pptx.check(out, deck) if f.level == "error"
+                                  and f.field.startswith("_diagram.t")])
+
     def test_invalid_network_or_reference_is_a_deck_error(self):
         broken = copy.deepcopy(ARCHITECTURE)
         broken["vnet"]["rows"][1][0]["size"] = 27  # AzureFirewallSubnet needs /26
@@ -134,6 +143,15 @@ class DiagramTest(DeckCase):
         changes = [(c.before, c.after) for c in pull.diff(out, deck, self.dir) if c.kind == "changed"]
         self.assertIn(("Query", "Consumer"), changes)
         self.assertIn(("Consumer", "Query"), changes)
+
+        # A diagram label copied from another slide keeps that slide's id and doesn't stand in for this slide's text.
+        prs = Presentation(str(out))
+        slide = next(slide for slide in prs.slides if any(shape.name.startswith("dgm:_diagram.t") for shape in slide.shapes))
+        stray = slide.shapes.add_textbox(0, 0, 914400, 228600)
+        stray.name, stray.text_frame.text = "other:_diagram.t1", "복사된 글자"
+        prs.save(str(out))
+        diagram_changes = [c for c in pull.diff(out, deck, self.dir) if c.field.startswith("diagram")]
+        self.assertNotIn("복사된 글자", [c.after for c in diagram_changes])
 
     def test_legend_is_drawn_without_global_strip(self):
         architecture = copy.deepcopy(ARCHITECTURE)

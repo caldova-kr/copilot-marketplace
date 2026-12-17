@@ -72,7 +72,8 @@ def _diagram_changes(slide, sid, spec, deck, base):
     expected = [_norm(text) for text in diagram.expected_texts(base, spec, resolve(deck))]
     actual = {}
     for shape in all_shapes(slide.shapes):
-        match = re.fullmatch(r"_diagram\.t(\d+)", (split_name(shape.name) or ("", ""))[1])
+        parts = split_name(shape.name)
+        match = parts and parts[0] == sid and re.fullmatch(r"_diagram\.t(\d+)", parts[1])
         if match and shape.has_text_frame:
             actual.setdefault(int(match.group(1)), []).append(_norm(shape.text_frame.text))
     field = f"diagram ({spec['diagram']})"

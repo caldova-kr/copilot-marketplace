@@ -339,9 +339,10 @@ def check(pptx_path: Path, deck=None) -> list:
         for index, (slide_id, field, box, _) in enumerate(placed):
             left, top, width, height = box
             for _, other_field, other, other_name in placed[:index]:
-                # Inside a diagram, labels sit in containers and badges on icons on purpose; a diagram shape over a
-                # title or any other slide content is still an overlap.
-                if field.startswith("_diagram.") and other_field.startswith("_diagram."):
+                # A diagram badge (`_diagram.b<n>`) sits on its icon's corner on purpose; every other pair, inside the
+                # diagram or against the rest of the slide, is still checked.
+                if (field.startswith("_diagram.") and other_field.startswith("_diagram.")
+                        and (field.startswith("_diagram.b") or other_field.startswith("_diagram.b"))):
                     continue
                 other_left, other_top, other_width, other_height = other
                 overlap_x = min(left + width, other_left + other_width) - max(left, other_left)
