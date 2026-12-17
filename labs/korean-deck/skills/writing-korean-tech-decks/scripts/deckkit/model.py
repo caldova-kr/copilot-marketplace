@@ -260,15 +260,18 @@ def load_deck(path: Path) -> dict:
     if not isinstance(sources, dict):
         errors.append("sources: 출처 id별 title, url 매핑이 필요합니다.")
         sources = {}
+    normalized = {}
     for key, source in sources.items():
         if not isinstance(source, dict):
             errors.append(f"sources.{key}: title, url 매핑이 필요합니다.")
             continue
+        # Copy before normalizing: a YAML alias can make a source the very mapping being iterated.
+        source = normalized[key] = dict(source)
         source["title"] = _text(source.get("title"), f"sources.{key}.title", errors)
         source["url"] = _text(source.get("url"), f"sources.{key}.url", errors)
         if source["url"] and not _absolute_url(source["url"]):
             errors.append(f"sources.{key}.url: http:// 또는 https://로 시작하는 전체 주소가 필요합니다.")
-    deck["sources"] = sources
+    deck["sources"] = normalized
     deck["sections"] = _texts(_given(deck, "sections", []), "sections", errors, minimum=0)
     if len(set(deck["sections"])) != len(deck["sections"]):
         errors.append("sections: 같은 섹션 이름이 중복됩니다.")

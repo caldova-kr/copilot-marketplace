@@ -255,9 +255,12 @@ def check(pptx_path: Path, deck=None) -> list:
                             if not run.text.strip():
                                 continue
                             # Runs without their own font or size show the inherited one, so check that.
-                            name = _inherited_font(shape, paragraph, run, frame._txBody)
+                            # Korean text shows the East Asian typeface, other text the Latin one; check both.
+                            names = {_inherited_font(shape, paragraph, run, frame._txBody, script)
+                                     for script in ("latin", "ea")}
                             size = run.font.size or _inherited_size(shape, paragraph, frame._txBody)
-                            if name and not name.startswith("+") and name not in contract["fonts"]:
+                            for name in sorted(name for name in names if name and not name.startswith("+")
+                                               and name not in contract["fonts"]):
                                 add("warn", "font-contract", slide_id, field, f"테마에 없는 글꼴입니다: {name}")
                             if size and size not in contract["sizes"]:
                                 add("warn", "size-contract", slide_id, field, f"테마에 없는 글자 크기입니다: {size.pt:g}pt")
@@ -268,7 +271,8 @@ def check(pptx_path: Path, deck=None) -> list:
                 grows = frame.auto_size == MSO_AUTO_SIZE.SHAPE_TO_FIT_TEXT
                 overflow, needed = _overflows(frame, width, height, float("inf"),
                                               lambda paragraph: _inherited_size(shape, paragraph) or body_size,
-                                              add, slide_id, field)
+                                              add, slide_id, field,
+                                              lambda paragraph: _paragraph_indent(shape, paragraph))
                 if grows and needed > height:
                     # The box grows to fit; map the grown local box to slide space for bounds and overlap.
                     box = bounds(needed)
@@ -297,7 +301,8 @@ def check(pptx_path: Path, deck=None) -> list:
                             continue  # PowerPoint shrinks it; the autofit warning covers it
                         if _overflows(frame, cell_width, cell_height, cell_height,
                                       lambda paragraph: _inherited_size(shape, paragraph, frame._txBody) or body_size,
-                                      add, slide_id, field)[0]:
+                                      add, slide_id, field,
+                                      lambda paragraph: _paragraph_indent(shape, paragraph, frame._txBody))[0]:
                             add("error", "text-overflow", slide_id, field, "표 셀 내용이 행 높이를 넘칩니다.", "셀 문구 줄이기 또는 표 나누기")
 
         for index, (slide_id, field, box, _) in enumerate(placed):
@@ -345,14 +350,29 @@ def _defaults(shape, paragraph, body=None):
         yield level_props.find(qn("a:defRPr")) if level_props is not None else None
 
 
-def _inherited_font(shape, paragraph, run, body=None):
-    """Latin typeface a run shows: its own, then the nearest inherited default."""
+def _inherited_font(shape, paragraph, run, body=None, script="latin"):
+    """Typeface a run shows for a script (latin or ea): its own, then the nearest inherited default."""
     props = run._r.find(qn("a:rPr"))
     for source in [props, *_defaults(shape, paragraph, body)]:
-        latin = source.find(qn("a:latin")) if source is not None else None
-        if latin is not None and latin.get("typeface"):
-            return latin.get("typeface")
+        font = source.find(qn(f"a:{script}")) if source is not None else None
+        if font is not None and font.get("typeface"):
+            return font.get("typeface")
     return None
+
+
+def _paragraph_indent(shape, paragraph, body=None):
+    """Left and right paragraph margins (marL, marR) from the paragraph or its inherited list styles."""
+    sources = [paragraph._p.find(qn("a:pPr"))]
+    sources += [default.getparent() for default in _defaults(shape, paragraph, body) if default is not None]
+    left = right = None
+    for source in sources:
+        if source is None:
+            continue
+        if left is None and source.get("marL") is not None:
+            left = int(source.get("marL"))
+        if right is None and source.get("marR") is not None:
+            right = int(source.get("marR"))
+    return left or 0, right or 0
 
 
 def _inherited_size(shape, paragraph, body=None):
@@ -388,12 +408,15 @@ def _segments(paragraph, default_size):
 URL_LINE = re.compile(r"^(https?://)?[\w.-]+\.[a-z]{2,}([/?#]\S*)?$", re.IGNORECASE)
 
 
-def _overflows(frame, width, height, room, default_size, add, slide_id, field):
+def _overflows(frame, width, height, room, default_size, add, slide_id, field, indent=lambda paragraph: (0, 0)):
     """Estimate wrapped text height and return (overflows, needed height); reports wide lines and orphans too."""
-    available = width - frame.margin_left - frame.margin_right
+    box_width = width - frame.margin_left - frame.margin_right
     needed = frame.margin_top + frame.margin_bottom
     for paragraph in frame.paragraphs:
         spacing = paragraph.line_spacing
+        left, right = indent(paragraph)
+        # Paragraph margins (bullet indents) narrow the lines.
+        available = max(box_width - left - right, Pt(12))
         for text, size in _segments(paragraph, default_size):
             if frame.word_wrap is False:
                 lines = re.split(r"[\v\n]", text)

@@ -82,12 +82,21 @@ def clip_between(start, end, pad=18, bottom=4):
 
 
 def fraction(box, clip, margin=5):
-    """A page box as [x, y, w, h] fractions of the clipped image, grown by a margin and kept inside it."""
-    x = max((box["x"] - margin - clip["x"]) / clip["width"], 0)
-    y = max((box["y"] - margin - clip["y"]) / clip["height"], 0)
-    w = min((box["w"] + 2 * margin) / clip["width"], 1 - x)
-    h = min((box["h"] + 2 * margin) / clip["height"], 1 - y)
-    return [round(x, 3), round(y, 3), round(w, 3), round(h, 3)]
+    """A page box grown by a margin and cut to the captured region, as [x, y, w, h] fractions of the image.
+    None when the box lies outside the capture."""
+    left = max(box["x"] - margin, clip["x"])
+    top = max(box["y"] - margin, clip["y"])
+    right = min(box["x"] + box["w"] + margin, clip["x"] + clip["width"])
+    bottom = min(box["y"] + box["h"] + margin, clip["y"] + clip["height"])
+    if right <= left or bottom <= top:
+        return None
+    return [round((left - clip["x"]) / clip["width"], 3), round((top - clip["y"]) / clip["height"], 3),
+            round((right - left) / clip["width"], 3), round((bottom - top) / clip["height"], 3)]
+
+
+def yaml_text(value):
+    """A double-quoted scalar, so paths with '#' or ': ' paste into deck.yaml unchanged."""
+    return json.dumps(value, ensure_ascii=False)
 
 
 def main(argv=None):
@@ -123,12 +132,15 @@ def main(argv=None):
         highlights = []
         for text in args.highlight:
             box = page.evaluate(FIND_TEXT, [text, BLOCKS]) or page.evaluate(FIND_BLOCK, [text, BLOCKS])
-            if box:
-                highlights.append({"box": fraction(box, clip)})
+            area = fraction(box, clip) if box else None
+            if area:
+                highlights.append({"box": area})
+            elif box:
+                print(f"강조할 문장이 캡처 범위 밖에 있습니다: {text}", file=sys.stderr)
             else:
                 print(f"강조할 문장을 찾지 못했습니다: {text}", file=sys.stderr)
         browser.close()
-    print(f"image: {args.out.as_posix()}")
+    print(f"image: {yaml_text(args.out.as_posix())}")
     print("highlights:")
     for item in highlights:
         print(f"  - {json.dumps(item)}")

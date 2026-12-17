@@ -18,6 +18,7 @@ MARKDOWN = re.compile(r"\*\*[^*\n]+\*\*|(?<!\w)__[^_\s][^_\n]*__(?!\w)")  # pair
 SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
 WORD_SPLIT = re.compile(r"[·/\-]")
 NOUNS_ENDING_LIKE_VERBS = ("어젠다", "아젠다", "레이다", "판다", "람다")
+ADJECTIVES = ("좋다", "크다", "작다", "많다", "적다", "같다", "다르다", "빠르다", "느리다", "높다", "낮다", "쉽다", "길다")
 PAREN = re.compile(r"\([^)]*\)|（[^）]*）")
 TITLE_LIMIT = 20  # in Hangul-character widths
 
@@ -52,6 +53,11 @@ def is_sentence(text: str) -> bool:
     end, prev = word[-1], word[-2]
     if end == "다":
         if prev in "니이있없었았였했겠는하" or _final_consonant(prev) == 4:
+            return True
+        # Adjective endings on their own (좋다 · 어렵다 · 크다) read as predicates, unlike nouns such as 바다.
+        if word in ADJECTIVES:
+            return True
+        if word.endswith(("렵다", "롭다", "답다", "스럽다")):
             return True
         # "성능이 좋다": a subject or object particle before a -다 word makes it a predicate, not a noun like 람다.
         words = core.split()

@@ -821,8 +821,8 @@ def build(deck: dict, deck_path: Path, out_path: Path) -> Path:
     if closing:
         painter.add(closing)
     out_path = Path(out_path)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
     try:
+        out_path.parent.mkdir(parents=True, exist_ok=True)
         prs.save(str(out_path))
     except PermissionError as error:
         raise DeckError(f"{out_path}: 저장할 수 없습니다. PowerPoint에서 파일을 닫고 다시 실행하세요.") from error

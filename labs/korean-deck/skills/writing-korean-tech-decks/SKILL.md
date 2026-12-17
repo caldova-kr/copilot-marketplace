@@ -55,7 +55,7 @@ python3 -m venv .venv
 - [ ] 8. 피드백 반영과 규칙 누적 → 5부터 반복
 ```
 
-1. 흐름은 [deck-patterns.md](references/deck-patterns.md)에서 고르고, 같은 문서의 밀도와 합치기 기준을 따른다. 결과 보고는 결론과 제안을 먼저 둔다.
+1. 흐름은 [deck-patterns.md](references/deck-patterns.md)에서 고르고, 같은 문서의 밀도와 합치기, 근거 보여 주기 기준을 따른다. 결과 보고는 결론과 제안을 먼저 둔다.
 2. 사용자가 기존 덱을 주면 그 톤과 용어를 그대로 따른다. 기존 `.pptx`에서 시작하면 python-pptx로 슬라이드별 텍스트를 읽어 원고 초안을 만든다.
 3. 자료와 이미지는 [images.md](references/images.md)의 순서로 찾는다. Microsoft Learn과 EngHub는 MCP로 조회한다.
 4. 새 덱은 `deck.py new`로 시작한다. 필드와 슬라이드 종류는 [deck-yaml.md](references/deck-yaml.md)를 따른다.

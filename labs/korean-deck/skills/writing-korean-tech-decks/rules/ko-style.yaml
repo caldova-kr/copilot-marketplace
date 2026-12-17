@@ -75,11 +75,26 @@ rules:
     suggest: 핵심 용어로 바꾸거나 노트로 옮기기
 
   - id: outdated-name
-    pattern: 'Azure\s*AD(?![A-Za-z])|Azure Active Directory'
+    # Azure AD B2C keeps its name; Connect and Domain Services have their own successors below.
+    pattern: 'Azure\s*AD(?![A-Za-z])(?!\s*(B2C|Connect|DS\b|Domain Services))|Azure Active Directory(?!\s*(B2C|Connect|Domain Services))'
     scope: all
     level: warn
     reason: 이전 제품명입니다.
     suggest: Microsoft Entra ID
+
+  - id: outdated-connect
+    pattern: 'Azure\s*AD\s*Connect|Azure Active Directory Connect'
+    scope: all
+    level: warn
+    reason: 이전 제품명입니다.
+    suggest: Microsoft Entra Connect
+
+  - id: outdated-domain-services
+    pattern: 'Azure\s*AD\s*(DS\b|Domain Services)|Azure Active Directory Domain Services'
+    scope: all
+    level: warn
+    reason: 이전 제품명입니다.
+    suggest: Microsoft Entra Domain Services
 
 # 같은 개념의 표기 묶음. 한 덱에서 두 가지 이상 섞이면 경고한다(괄호 속 병기는 제외).
 term_sets:

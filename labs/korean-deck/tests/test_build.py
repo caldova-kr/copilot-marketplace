@@ -1,5 +1,7 @@
 import copy
 import unittest
+from pathlib import Path
+from unittest import mock
 import zipfile
 
 from lxml import etree
@@ -222,6 +224,13 @@ class BuildTest(DeckCase):
             next(slide for slide in broken["slides"] if slide["id"] == "img")["highlights"] = bad
             with self.subTest(bad=bad), self.assertRaises(model.DeckError):
                 model.load_deck(self.write(broken))
+
+    def test_unwritable_output_folder_is_a_deck_error(self):
+        path = self.write(all_kinds_deck(self.dir))
+        deck = model.load_deck(path)
+        with mock.patch.object(Path, "mkdir", side_effect=PermissionError("denied")), \
+                self.assertRaisesRegex(model.DeckError, "저장할 수 없습니다"):
+            build.build(deck, path, self.dir / "새 폴더" / "out.pptx")
 
     def test_short_references_in_one_column_stay_clean(self):
         sources = {f"s{n}": {"title": f"문서 {n}", "url": f"https://learn.microsoft.com/azure/page-{n}"} for n in range(9)}

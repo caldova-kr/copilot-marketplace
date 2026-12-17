@@ -116,6 +116,10 @@ class PptxCheckTest(DeckCase):
             outside = slide.shapes.add_textbox(Inches(10), Inches(6.2), Inches(1.5), Inches(0.4))
             outside.text_frame.text = "오른쪽 메모"
 
+        def east_asian_font(prs):
+            run = shape(prs.slides[2], "pts:items.0.text").text_frame.paragraphs[0].runs[0]
+            run._r.rPr.find(qn("a:ea")).set("typeface", "Gulim")
+
         def overlap(prs):
             shape(prs.slides[2], "pts:items.1").top = shape(prs.slides[2], "pts:items.0.term").top
 
@@ -187,7 +191,7 @@ class PptxCheckTest(DeckCase):
                  (grow_rotated, "error", "off-slide"), (shrink_cell, "warn", "autofit"),
                  (big_cell_default, "error", "text-overflow"), (darken_with_offset, "warn", "fill-contract"),
                  (cell_list_style, "warn", "size-contract"), (cell_list_style, "warn", "font-contract"),
-                 (flip_group, "error", "overlap")]
+                 (flip_group, "error", "overlap"), (east_asian_font, "warn", "font-contract")]
         baseline = check_pptx.check(out, deck)
         self.assertEqual([f for f in baseline if f.level == "error"], [])
         before = {(f.level, f.rule, f.slide_id, f.field) for f in baseline}
@@ -273,6 +277,23 @@ class PptxCheckTest(DeckCase):
         path = self.dir / "자리표시자 그림.pptx"
         prs.save(str(path))
         self.assertIn("image-distorted", {f.rule for f in check_pptx.check(path, None)})
+
+    def test_paragraph_indent_narrows_the_lines(self):
+        prs = Presentation()
+        slide = prs.slides.add_slide(prs.slide_layouts[6])
+        for index, indent in enumerate((0, Inches(2.5))):
+            box = slide.shapes.add_textbox(Inches(0.5 + 4.5 * index), Inches(1), Inches(4), Inches(0.62))
+            box.name = f"상자{index}"
+            box.text_frame.auto_size, box.text_frame.word_wrap = MSO_AUTO_SIZE.NONE, True
+            paragraph = box.text_frame.paragraphs[0]
+            run = paragraph.add_run()
+            run.text, run.font.size = "자동 확장과 보안 설정을 한 번에 적용", Pt(14)
+            if indent:
+                paragraph._p.get_or_add_pPr().set("marL", str(int(indent)))
+        path = self.dir / "들여쓰기.pptx"
+        prs.save(str(path))
+        overflowing = {f.field for f in check_pptx.check(path, None) if f.rule == "text-overflow"}
+        self.assertEqual(overflowing, {"상자1"})
 
     def test_wrapped_url_tail_is_not_an_orphan(self):
         prs = Presentation()

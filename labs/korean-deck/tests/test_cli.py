@@ -1,7 +1,10 @@
+import importlib.util
 import os
 import subprocess
 import sys
 import unittest
+from pathlib import Path
+from unittest import mock
 
 from pptx import Presentation
 
@@ -18,13 +21,43 @@ class CaptureTest(unittest.TestCase):
         self.assertEqual(clip, {"x": 82, "y": 482, "width": 836, "height": 262})
         # A sentence at the very edge is grown by the margin but kept within the image.
         self.assertEqual(capture_page.fraction({"x": 82, "y": 700, "w": 836, "h": 44}, clip), [0, 0.813, 1, 0.187])
+        # A sentence outside the captured region has no box at all.
+        self.assertIsNone(capture_page.fraction({"x": 82, "y": 900, "w": 300, "h": 30}, clip))
+        self.assertEqual(capture_page.yaml_text("assets/review #1.png"), '"assets/review #1.png"')
 
     def test_without_playwright_explains_the_install(self):
+        if importlib.util.find_spec("playwright") is not None:
+            self.skipTest("playwright가 설치된 환경")
         result = subprocess.run([sys.executable, str(SCRIPTS / "capture_page.py"), "https://example.com", "out.png",
                                  "--start", "a", "--end", "b"], capture_output=True)
-        if result.returncode != 2:
-            self.skipTest("playwright가 설치된 환경")
+        self.assertEqual(result.returncode, 2)
         self.assertIn("pip install playwright", result.stderr.decode("utf-8", "replace"))
+
+
+class RenderPublishTest(DeckCase):
+    def test_failed_publish_keeps_previous_images(self):
+        sys.path.insert(0, str(SCRIPTS))
+        import deck as cli
+        out_dir = self.dir / "render"
+        out_dir.mkdir()
+        (out_dir / "slide-1.png").write_bytes(b"old")
+        scratch = self.dir / "scratch"
+        scratch.mkdir()
+        (scratch / "slide-1.png").write_bytes(b"new1")
+        (scratch / "slide-2.png").write_bytes(b"new2")
+        real = Path.replace
+
+        def flaky(source, target):
+            if Path(source).name == "slide-2.png" and Path(source).parent == scratch:
+                raise OSError("disk full")
+            return real(source, target)
+
+        with mock.patch.object(Path, "replace", flaky), self.assertRaises(OSError):
+            cli.publish(scratch, out_dir, "deck.pdf")
+        self.assertEqual(sorted(p.name for p in out_dir.iterdir()), ["slide-1.png"])
+        self.assertEqual((out_dir / "slide-1.png").read_bytes(), b"old")
+        cli.publish(scratch, out_dir, "deck.pdf")
+        self.assertEqual((out_dir / "slide-2.png").read_bytes(), b"new2")
 
 
 class CliTest(DeckCase):

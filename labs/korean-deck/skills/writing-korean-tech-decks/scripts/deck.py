@@ -93,6 +93,28 @@ def cmd_pull(args) -> int:
     return 0
 
 
+def publish(scratch: Path, out_dir: Path, pdf_name: str) -> None:
+    """Swap the previous images and PDF for the new ones; on any failure the previous ones come back."""
+    backup = scratch / "_previous"
+    backup.mkdir(exist_ok=True)
+    previous = [old for old in list(out_dir.glob("slide-*.png")) + [out_dir / pdf_name] if old.exists()]
+    made = [item for item in scratch.iterdir() if item != backup]
+    moved_old, moved_new = [], []
+    try:
+        for old in previous:
+            old.replace(backup / old.name)
+            moved_old.append(old)
+        for item in made:
+            item.replace(out_dir / item.name)
+            moved_new.append(out_dir / item.name)
+    except OSError:
+        for new in moved_new:
+            new.unlink(missing_ok=True)
+        for old in moved_old:
+            (backup / old.name).replace(old)
+        raise
+
+
 def cmd_render(args) -> int:
     pptx = Path(args.pptx).resolve()
     soffice = render.find_soffice()
@@ -106,10 +128,7 @@ def cmd_render(args) -> int:
         pdf = render.to_pdf(pptx, Path(scratch), soffice)
         if shutil.which("pdftoppm"):
             subprocess.run(["pdftoppm", "-png", "-r", "80", str(pdf), str(Path(scratch) / "slide")], check=True)
-        for old in list(out_dir.glob("slide-*.png")) + [out_dir / pdf.name]:
-            old.unlink(missing_ok=True)
-        for made in Path(scratch).iterdir():
-            made.replace(out_dir / made.name)
+        publish(Path(scratch), out_dir, pdf.name)
     if shutil.which("pdftoppm"):
         print(f"슬라이드 이미지: {out_dir}")
     else:

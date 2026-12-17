@@ -106,9 +106,9 @@ class PullTest(DeckCase):
         slide.shapes.add_textbox(Inches(1), Inches(5), Inches(4), Inches(0.5)).text_frame.text = "추가 메모"
         edited = self.dir / "참고 복사.pptx"
         prs.save(str(edited))
-        added = [c.after for c in pull.diff(edited, deck) if c.kind == "added"]
-        self.assertEqual(len(added), 1)
-        self.assertIn("추가 메모", added[0])
+        changes = pull.diff(edited, deck)
+        self.assertEqual([(c.kind, c.slide_id, c.field) for c in changes], [("added", f"slide{len(prs.slides)}", "")])
+        self.assertIn("추가 메모", changes[0].after)
 
     def test_order_counts_known_slides_only(self):
         path = self.write(all_kinds_deck(self.dir))
@@ -145,9 +145,9 @@ class PullTest(DeckCase):
         slide.shapes[-1].text_frame.paragraphs[0].runs[0].text = "    indented()"
         edited = self.dir / "코드 복제.pptx"
         prs.save(str(edited))
-        added = [c.after for c in pull.diff(edited, deck) if c.kind == "added"]
-        self.assertEqual(len(added), 1)
-        self.assertTrue(added[0].startswith("    indented()"))
+        changes = pull.diff(edited, deck)
+        self.assertEqual([(c.kind, c.slide_id, c.field) for c in changes], [("added", "pan", "pan:panels.0.code")])
+        self.assertTrue(changes[0].after.startswith("    indented()"))
 
     def test_duplicated_managed_shape_is_reported(self):
         path = self.write(all_kinds_deck(self.dir))
