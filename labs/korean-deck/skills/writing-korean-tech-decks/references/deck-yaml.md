@@ -63,8 +63,9 @@
   kind: image                      # 두 장을 나란히 비교할 때. items는 쓰지 않음
   image: [assets/before.png, assets/after.png]
   caption: 왼쪽 단일 노드 · 오른쪽 클러스터
-  highlights:                      # 선택, 최대 3개. 이미지 위에 강조색 테두리 상자를 그림(이미지는 그대로)
-    - {image: 1, box: [0.02, 0.3, 0.95, 0.2]}   # [x, y, 너비, 높이]를 이미지 대비 0~1 비율로. image는 두 장일 때 0 또는 1
+  highlights:                      # 선택, 최대 3개. 이미지 위에 강조 표시를 그림(이미지는 그대로)
+    - {image: 1, box: [0.02, 0.3, 0.95, 0.2], label: 1}   # [x, y, 너비, 높이]를 이미지 대비 0~1 비율로. image는 두 장일 때 0 또는 1
+    - {box: [0.1, 0.6, 0.4, 0.05], style: underline, label: 2}   # style: box(기본 테두리) 또는 underline(아래 변에 밑줄). label: 이미지 왼쪽 여백에 표시와 같은 높이로 붙는 번호(3자 이하)
 - id: plans
   kind: table
   table:

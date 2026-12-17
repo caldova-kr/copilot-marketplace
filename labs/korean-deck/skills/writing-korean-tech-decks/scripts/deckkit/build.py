@@ -6,7 +6,7 @@ from pathlib import Path
 
 from pptx import Presentation
 from pptx.dml.color import RGBColor
-from pptx.enum.shapes import MSO_SHAPE, PP_PLACEHOLDER
+from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE, PP_PLACEHOLDER
 from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.oxml.slide import CT_NotesMaster
@@ -664,14 +664,33 @@ class Painter:
             name = f"{sid}:image.{item['image']}" if isinstance(spec["image"], list) else f"{sid}:image"
             picture = next(shape for shape in slide.shapes if shape.name == name)
             x, y, w, h = item["box"]
-            box = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, picture.left + int(picture.width * x),
-                                         picture.top + int(picture.height * y), int(picture.width * w),
-                                         int(picture.height * h))
-            box.name = f"{sid}:_highlight.{index}"
-            box.fill.background()
-            box.line.color.rgb = RGBColor.from_string(self.color("accent"))
-            box.line.width = Pt(2.5)
-            box.shadow.inherit = False
+            left, top = picture.left + int(picture.width * x), picture.top + int(picture.height * y)
+            width, height = int(picture.width * w), int(picture.height * h)
+            if item.get("style") == "underline":
+                mark = slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, left, top + height, left + width, top + height)
+            else:
+                mark = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, left, top, width, height)
+                mark.fill.background()
+                mark.shadow.inherit = False
+            mark.name = f"{sid}:_highlight.{index}"
+            mark.line.color.rgb = RGBColor.from_string(self.color("accent"))
+            mark.line.width = Pt(2.5)
+            if item.get("label"):
+                # A numbered badge in the margin left of the image, level with the mark, so it never covers the
+                # captured content; the notes refer to the marks by number.
+                size = Inches(0.26)
+                badge_top = top + height - size // 2 if item.get("style") == "underline" else top
+                badge = slide.shapes.add_shape(MSO_SHAPE.OVAL, max(picture.left - size - Inches(0.02), 0),
+                                               max(badge_top, 0), size, size)
+                badge.name = f"{sid}:_highlight.{index}.label"
+                self.tint(badge.fill, "accent")
+                badge.line.fill.background()
+                badge.shadow.inherit = False
+                frame = badge.text_frame
+                self.fill_frame(frame, item["label"], size="caption", color="background", bold=True,
+                                align=PP_ALIGN.CENTER)
+                frame.margin_left = frame.margin_right = frame.margin_top = frame.margin_bottom = 0
+                frame.vertical_anchor = MSO_ANCHOR.MIDDLE
 
     def image_content(self, slide, spec):
         sid = spec["id"]

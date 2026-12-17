@@ -80,7 +80,8 @@ def _mapping(value, where, errors):
 
 
 def _highlights(slide, where, errors):
-    """Boxes to outline on an image: {box: [x, y, w, h]} as fractions of the image, image index for pairs."""
+    """Marks on an image: {box: [x, y, w, h]} as fractions of the image, image index for pairs,
+    style box (outline) or underline, and an optional short label such as a number."""
     highlights = slide.get("highlights", [])
     if not isinstance(highlights, list) or len(highlights) > 3:
         errors.append(f"{where}.highlights: 강조 상자는 3개 이하의 목록이어야 합니다.")
@@ -99,7 +100,17 @@ def _highlights(slide, where, errors):
                 or box[2] <= 0 or box[3] <= 0 or box[0] + box[2] > 1 or box[1] + box[3] > 1):
             errors.append(f"{spot}.box: 이미지 안의 [x, y, 너비, 높이]를 0~1 비율로 적습니다.")
             continue
-        result.append({"image": image, "box": [float(v) for v in box]})
+        style = item.get("style", "box")
+        if style not in ("box", "underline"):
+            errors.append(f"{spot}.style: box(테두리) 또는 underline(밑줄)이어야 합니다.")
+            continue
+        label = item.get("label")
+        if label is not None and (not isinstance(label, (str, int)) or isinstance(label, bool)
+                                  or not 0 < len(str(label).strip()) <= 3):
+            errors.append(f"{spot}.label: 번호 같은 3자 이하의 짧은 표시가 필요합니다.")
+            continue
+        result.append({"image": image, "box": [float(v) for v in box], "style": style,
+                       "label": str(label).strip() if label is not None else None})
     return result
 
 def _validate_slide(slide, where, errors):

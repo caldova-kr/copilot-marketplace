@@ -5,7 +5,7 @@ import zipfile
 from lxml import etree
 from pptx import Presentation
 from pptx.dml.color import RGBColor
-from pptx.enum.shapes import PP_PLACEHOLDER
+from pptx.enum.shapes import MSO_SHAPE_TYPE, PP_PLACEHOLDER
 from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 from pptx.oxml.ns import qn
 from pptx.util import Inches
@@ -196,8 +196,28 @@ class BuildTest(DeckCase):
             self.assertAlmostEqual(box.width, picture.width * w, delta=2)
             self.assertAlmostEqual(box.height, picture.height * h, delta=2)
             self.assertFalse(box.has_text_frame and box.text_frame.text)
+        # Underlines sit on the bottom edge of their box; numbered labels sit on the top-left corner.
+        marked = all_kinds_deck(self.dir)
+        next(slide for slide in marked["slides"] if slide["id"] == "img")["highlights"] = [
+            {"box": [0.1, 0.2, 0.5, 0.1], "style": "underline", "label": "1"},
+            {"box": [0.1, 0.5, 0.5, 0.3], "label": "2"}]
+        marked, prs, out = self.build(marked)
+        self.assert_clean(marked, out)
+        slide = next(s for s in prs.slides if any(item.name == "img:image" for item in s.shapes))
+        picture = next(item for item in slide.shapes if item.name == "img:image")
+        line = next(item for item in slide.shapes if item.name == "img:_highlight.0")
+        self.assertEqual(line.shape_type, MSO_SHAPE_TYPE.LINE)
+        self.assertAlmostEqual(line.begin_y, picture.top + picture.height * 0.3, delta=2)
+        self.assertAlmostEqual(line.end_x - line.begin_x, picture.width * 0.5, delta=2)
+        labels = [item for item in slide.shapes if item.name.startswith("img:_highlight.") and item.name.endswith(".label")]
+        self.assertEqual([item.text_frame.text for item in labels], ["1", "2"])
+        box = next(item for item in slide.shapes if item.name == "img:_highlight.1")
+        # Badges sit in the margin left of the image, level with their mark, never over the image.
+        self.assertLessEqual(labels[1].left + labels[1].width, picture.left)
+        self.assertEqual(labels[1].top, box.top)
         for bad in ([{"box": [0.5, 0, 0.6, 0.1]}], [{"box": [0, 0, 1]}], [{"image": 1, "box": [0, 0, 1, 1]}],
-                    [{"box": [0, 0, 0.1, 0.1]}] * 4):
+                    [{"box": [0, 0, 0.1, 0.1]}] * 4, [{"box": [0, 0, 0.1, 0.1], "style": "circle"}],
+                    [{"box": [0, 0, 0.1, 0.1], "label": "1234"}]):
             broken = all_kinds_deck(self.dir)
             next(slide for slide in broken["slides"] if slide["id"] == "img")["highlights"] = bad
             with self.subTest(bad=bad), self.assertRaises(model.DeckError):

@@ -279,7 +279,9 @@ def check(pptx_path: Path, deck=None) -> list:
                 # Shrink-to-fit text is scaled down by PowerPoint; the autofit warning already covers it.
                 if overflow and frame.auto_size != MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE:
                     add("error", "text-overflow", slide_id, field, "텍스트가 상자 높이를 넘칠 가능성이 높습니다.", "문구 줄이기 또는 슬라이드 나누기")
-                placed.append((slide_id, field, box, shape.name))
+                # Highlight badges are drawn on top of their image on purpose.
+                if not field.startswith("_highlight."):
+                    placed.append((slide_id, field, box, shape.name))
             if has_text and getattr(shape, "has_table", False) and shape.has_table:
                 placed.append((slide_id, field, box, shape.name))
                 table = shape.table
