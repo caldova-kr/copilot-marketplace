@@ -1,11 +1,14 @@
 """Install each plugin's requirements, run its tests, and optionally build its sample Office files.
 
 python scripts/run_plugin_tests.py [--samples OUT_DIR]
+Each plugin gets its own temporary virtual environment, so a plugin can't pass on packages another one installed.
 pip uses the machine's own configuration (pip.conf/pip.ini, PIP_INDEX_URL), so company package proxies keep working.
 """
 import argparse
+import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,16 +34,17 @@ def main() -> int:
     args = parser.parse_args()
     failed = []
     for folder in plugins():
-        steps = []
-        if (folder / "requirements.txt").is_file():
-            steps.append([sys.executable, "-m", "pip", "install", "-r", "requirements.txt"])
-        steps.append([sys.executable, "-m", "unittest", "discover", "-s", "tests"])
-        if args.samples and (folder / "tests" / "samples.py").is_file():
-            # labs/foo and plugins/foo get separate folders.
-            steps.append([sys.executable, "tests/samples.py",
-                          str((args.samples / folder.parent.name / folder.name).resolve())])
-        if not all(run(step, folder) for step in steps):
-            failed.append(folder.name)
+        with tempfile.TemporaryDirectory(prefix="plugin-env-") as env:
+            python = Path(env) / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+            steps = [[sys.executable, "-m", "venv", env]]
+            if (folder / "requirements.txt").is_file():
+                steps.append([python, "-m", "pip", "install", "-r", "requirements.txt"])
+            steps.append([python, "-m", "unittest", "discover", "-s", "tests"])
+            if args.samples and (folder / "tests" / "samples.py").is_file():
+                # labs/foo and plugins/foo get separate folders.
+                steps.append([python, "tests/samples.py", str((args.samples / folder.parent.name / folder.name).resolve())])
+            if not all(run(step, folder) for step in steps):
+                failed.append(folder.name)
     if failed:
         print(f"실패한 플러그인: {', '.join(failed)}")
         return 1

@@ -223,5 +223,6 @@ def check(deck: dict, ruleset: dict, base: Path) -> list:
 
 def _contains(text: str, term: str) -> bool:
     if term.isascii():
-        return re.search(rf"(?<![A-Za-z]){re.escape(term)}(?![A-Za-z])", text) is not None
+        # Inside identifiers (AI2, AI_client) is not the term; Korean particles right after it (AI를) are fine.
+        return re.search(rf"(?<![A-Za-z0-9_]){re.escape(term)}(?![A-Za-z0-9_])", text) is not None
     return term in text

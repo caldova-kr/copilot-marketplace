@@ -4,7 +4,7 @@ import unittest
 from pptx import Presentation
 from pptx.util import Inches
 
-from helpers import DeckCase, all_kinds_deck
+from helpers import DeckCase, all_kinds_deck, write_png
 
 from deckkit import build, model, pull
 
@@ -123,6 +123,31 @@ class PullTest(DeckCase):
         prs.save(str(out))
         self.assertEqual({(f.level, f.rule, f.slide_id, f.field) for f in pull.roundtrip(out, deck)},
                          {("error", "content-missing", "pts", "items.0.text"), ("error", "content-missing", "crd", "notes")})
+
+    def test_stamped_slide_wins_over_an_earlier_copy(self):
+        path = self.write(all_kinds_deck(self.dir))
+        deck = model.load_deck(path)
+        out = self.dir / "out.pptx"
+        build.build(deck, path, out)
+        prs = Presentation(str(out))
+        original = prs.slides[2]
+        copy_slide = prs.slides.add_slide(prs.slide_layouts[6])
+        copy_slide.shapes._spTree.append(copy.deepcopy(shape(original, "pts:title")._element))
+        ids = prs.slides._sldIdLst
+        moved = ids[-1]
+        ids.remove(moved)
+        ids.insert(2, moved)
+        picture_only = prs.slides.add_slide(prs.slide_layouts[6])
+        write_png(self.dir / "pic.png", 40, 20)
+        picture_only.shapes.add_picture(str(self.dir / "pic.png"), Inches(1), Inches(1))
+        edited = self.dir / "앞쪽 복사.pptx"
+        prs.save(str(edited))
+        changes = [(c.kind, c.slide_id, c.field) for c in pull.diff(edited, deck)]
+        self.assertNotIn("removed", {kind for kind, _, _ in changes})
+        added = [c for c in pull.diff(edited, deck) if c.kind == "added"]
+        self.assertEqual([(c.slide_id, c.field) for c in added], [("slide3", ""), (f"slide{len(prs.slides)}", "")])
+        self.assertTrue(added[0].after.startswith("[pts 복제]"))
+        self.assertIn("그림", added[1].after)
 
     def test_order_counts_known_slides_only(self):
         path = self.write(all_kinds_deck(self.dir))

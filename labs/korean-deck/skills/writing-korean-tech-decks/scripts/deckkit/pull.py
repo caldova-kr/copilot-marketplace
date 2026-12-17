@@ -3,8 +3,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from pptx import Presentation
+from pptx.enum.shapes import MSO_SHAPE_TYPE
 
 from .model import DeckError, Finding, text_fields
+
+VISUALS = (MSO_SHAPE_TYPE.PICTURE, MSO_SHAPE_TYPE.CHART, MSO_SHAPE_TYPE.MEDIA, MSO_SHAPE_TYPE.LINKED_PICTURE)
 from .shapes import all_shapes, read_fields, split_name
 
 
@@ -55,6 +58,8 @@ def diff(pptx_path: Path, deck: dict) -> list:
         raise DeckError(f"{pptx_path}: PPT 파일을 열 수 없습니다 ({error})") from error
     specs = {spec["id"]: spec for spec in deck["slides"]}
     changes, positions = [], {}
+    # Slides stamped with an id own it; an unstamped copy placed earlier can't take the id from them.
+    stamped = {slide._element.cSld.get("name") for slide in prs.slides} & set(specs)
 
     for number, slide in enumerate(prs.slides, start=1):
         stamp = slide._element.cSld.get("name")
@@ -64,8 +69,13 @@ def diff(pptx_path: Path, deck: dict) -> list:
                 shape.name.startswith("_references:") for shape in texts)):
             continue
         sid = _slide_id(slide, specs)
-        if sid in positions or sid is None:
+        copied = sid in stamped and stamp != sid
+        if sid in positions or sid is None or copied:
             text = "\n".join(filter(None, (_shape_text(shape) for shape in all_shapes(slide.shapes))))
+            visuals = [shape for shape in all_shapes(slide.shapes) if shape.shape_type in VISUALS]
+            if visuals:
+                # Pictures, charts and media can't be written back to the source, but the user should know.
+                text = "\n".join(filter(None, [text, f"[그림·차트 등 {len(visuals)}개]"]))
             notes = _norm(slide.notes_slide.notes_text_frame.text) if slide.has_notes_slide else ""
             if not text and not notes and sid is None:
                 continue  # an empty new slide has nothing to copy back

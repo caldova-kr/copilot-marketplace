@@ -55,8 +55,9 @@ class SourceCheckTest(DeckCase):
         aspects = self.findings(base_deck(points("s01", "성능·비용 관점의 차이")))
         self.assertIn(("warn", "title-abstract", "s01"), aspects)
         glossary = [{"preferred": "인공지능", "variants": ["AI"]}]
-        raid = self.findings(base_deck(points("s01", "RAID 구성"), points("s02", "AI 기능"), glossary=glossary))
-        self.assertEqual({sid for _, rule, sid in raid if rule == "glossary"}, {"s02"})
+        raid = self.findings(base_deck(points("s01", "RAID 구성"), points("s02", "AI 기능"), points("s03", "AI2 · AI_client"),
+                                       points("s04", "AI를 활용"), glossary=glossary))
+        self.assertEqual({sid for _, rule, sid in raid if rule == "glossary"}, {"s02", "s04"})
         english = self.findings(base_deck(points("s01", "배포 일정", notes="Deployment is scheduled tomorrow. 한"),
                                           points("s02", "설정", notes="metadata.max.age.ms를 180000으로 설정합니다.")))
         self.assertIn(("warn", "notes-korean", "s01"), english)

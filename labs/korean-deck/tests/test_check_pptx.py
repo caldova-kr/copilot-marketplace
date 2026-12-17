@@ -2,12 +2,17 @@ import unittest
 
 from pptx import Presentation
 from pptx.dml.color import RGBColor
+from pptx.enum.dml import MSO_THEME_COLOR
 from pptx.enum.shapes import MSO_SHAPE, PP_PLACEHOLDER
 from pptx.enum.text import MSO_AUTO_SIZE
+from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+from pptx.opc.package import Part
+from pptx.opc.packuri import PackURI
 from pptx.oxml.ns import qn
+from pptx.parts.slide import SlideLayoutPart, SlideMasterPart
 from pptx.util import Inches, Pt
 
-from helpers import DeckCase, all_kinds_deck, write_png
+from helpers import DeckCase, all_kinds_deck, base_deck, points, write_png
 
 from deckkit import build, check_pptx, model
 
@@ -15,6 +20,40 @@ from deckkit import build, check_pptx, model
 def shape(slide, name):
     return next(item for item in slide.shapes if item.name == name)
 
+
+
+def set_accent(master, accent):
+    theme = master.part.part_related_by(RT.THEME)
+    xml = theme.blob.decode("utf-8")
+    start, end = xml.index("<a:accent1>"), xml.index("</a:accent1>") + len("</a:accent1>")
+    theme._blob = (xml[:start] + f'<a:accent1><a:srgbClr val="{accent}"/></a:accent1>' + xml[end:]).encode("utf-8")
+
+
+def add_master(prs, accent):
+    """A second slide master (with copied layouts) whose theme has its own accent1."""
+    source = prs.slide_masters[0].part
+    package = prs.part.package
+    theme_source = source.part_related_by(RT.THEME)
+    theme = Part(PackURI("/ppt/theme/theme9.xml"), theme_source.content_type, package, theme_source.blob)
+    master = SlideMasterPart.load(PackURI("/ppt/slideMasters/slideMaster9.xml"), source.content_type, package, source.blob)
+    layouts = master._element.find(qn("p:sldLayoutIdLst"))
+    for child in list(layouts):
+        layouts.remove(child)
+    master.relate_to(theme, RT.THEME)
+    for number, original in enumerate((rel.target_part for rel in source.rels.values() if rel.reltype == RT.SLIDE_LAYOUT), 1):
+        layout = SlideLayoutPart.load(PackURI(f"/ppt/slideLayouts/slideLayout9{number}.xml"), original.content_type,
+                                      package, original.blob)
+        layout.relate_to(master, RT.SLIDE_MASTER)
+        entry = layouts.makeelement(qn("p:sldLayoutId"), {"id": str(2147483900 + number)})
+        entry.set(qn("r:id"), master.relate_to(layout, RT.SLIDE_LAYOUT))
+        layouts.append(entry)
+    masters = prs.part._element.find(qn("p:sldMasterIdLst"))
+    entry = masters.makeelement(qn("p:sldMasterId"), {"id": "2147483900"})
+    entry.set(qn("r:id"), prs.part.relate_to(master, RT.SLIDE_MASTER))
+    masters.append(entry)
+    added = prs.slide_masters[-1]
+    set_accent(added, accent)
+    return added
 
 class PptxCheckTest(DeckCase):
     def test_broken_layout_is_an_error_and_off_theme_text_is_a_warning(self):
@@ -120,6 +159,29 @@ class PptxCheckTest(DeckCase):
             run = shape(prs.slides[2], "pts:items.0.text").text_frame.paragraphs[0].runs[0]
             run._r.rPr.find(qn("a:ea")).set("typeface", "Gulim")
 
+        def style_font_color(prs):
+            # A shape inserted in PowerPoint takes its text color from p:style fontRef when runs set none.
+            box = prs.slides[3].shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0.1), Inches(6.85), Inches(0.6), Inches(0.55))
+            box.fill.background()
+            box.line.fill.background()
+            box.text_frame.text = "N"
+            font_ref = box._element.find(qn("p:style")).find(qn("a:fontRef"))
+            for child in list(font_ref):
+                font_ref.remove(child)
+            font_ref.append(font_ref.makeelement(qn("a:srgbClr"), {"val": "FF00FF"}))
+
+        def preset_color(prs):
+            fill = shape(prs.slides[3], "crd:_card.0")._element.spPr.find(qn("a:solidFill"))
+            for child in list(fill):
+                fill.remove(child)
+            fill.append(fill.makeelement(qn("a:prstClr"), {"val": "red"}))
+
+        def hsl_color(prs):
+            fill = shape(prs.slides[3], "crd:_card.0")._element.spPr.find(qn("a:solidFill"))
+            for child in list(fill):
+                fill.remove(child)
+            fill.append(fill.makeelement(qn("a:hslClr"), {"hue": "0", "sat": "100000", "lum": "50000"}))
+
         def overlap(prs):
             shape(prs.slides[2], "pts:items.1").top = shape(prs.slides[2], "pts:items.0.term").top
 
@@ -165,7 +227,6 @@ class PptxCheckTest(DeckCase):
             group.width, group.height = group.width * 2, group.height * 2
 
         def theme_fill(prs):
-            from pptx.enum.dml import MSO_THEME_COLOR
             card = shape(prs.slides[3], "crd:_card.0")
             card.fill.solid()
             card.fill.fore_color.theme_color = MSO_THEME_COLOR.ACCENT_2
@@ -191,7 +252,9 @@ class PptxCheckTest(DeckCase):
                  (grow_rotated, "error", "off-slide"), (shrink_cell, "warn", "autofit"),
                  (big_cell_default, "error", "text-overflow"), (darken_with_offset, "warn", "fill-contract"),
                  (cell_list_style, "warn", "size-contract"), (cell_list_style, "warn", "font-contract"),
-                 (flip_group, "error", "overlap"), (east_asian_font, "warn", "font-contract")]
+                 (flip_group, "error", "overlap"), (east_asian_font, "warn", "font-contract"),
+                 (style_font_color, "warn", "color-contract"), (preset_color, "warn", "fill-contract"),
+                 (hsl_color, "warn", "fill-contract")]
         baseline = check_pptx.check(out, deck)
         self.assertEqual([f for f in baseline if f.level == "error"], [])
         before = {(f.level, f.rule, f.slide_id, f.field) for f in baseline}
@@ -277,6 +340,23 @@ class PptxCheckTest(DeckCase):
         path = self.dir / "자리표시자 그림.pptx"
         prs.save(str(path))
         self.assertIn("image-distorted", {f.rule for f in check_pptx.check(path, None)})
+
+    def test_theme_colors_come_from_each_slide_master(self):
+        deck = model.load_deck(self.write(base_deck(points("s01", "개요"))))
+        prs = Presentation()
+        set_accent(prs.slide_masters[0], "0078D4")
+        second = add_master(prs, "FF0000")
+        for name, layout in (("기본", prs.slide_masters[0].slide_layouts[6]), ("둘째", second.slide_layouts[6])):
+            slide = prs.slides.add_slide(layout)
+            box = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(1), Inches(1), Inches(1), Inches(1))
+            box.name = name
+            box.fill.solid()
+            box.fill.fore_color.theme_color = MSO_THEME_COLOR.ACCENT_1
+        path = self.dir / "두 마스터.pptx"
+        prs.save(str(path))
+        # The same accent1 reference is the deck accent on the first master and red on the second.
+        flagged = {f.field for f in check_pptx.check(path, deck) if f.rule == "fill-contract"}
+        self.assertEqual(flagged, {"둘째"})
 
     def test_paragraph_indent_narrows_the_lines(self):
         prs = Presentation()

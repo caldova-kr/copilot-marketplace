@@ -138,7 +138,7 @@ python -m unittest discover -s scripts
 python scripts/run_plugin_tests.py
 ```
 
-`run_plugin_tests.py`는 `tests/` 폴더가 있는 플러그인마다 그 플러그인의 `requirements.txt`를 설치하고 테스트를 실행합니다. pip는 PC의 전역 설정을 따르므로 사내 패키지 프록시를 쓰는 PC에서는 그대로 프록시를 거칩니다. 패키지 저장소 주소를 저장소 파일에 넣지 마세요.
+`run_plugin_tests.py`는 `tests/` 폴더가 있는 플러그인마다 임시 가상 환경을 따로 만들어 그 플러그인의 `requirements.txt`를 설치하고 테스트를 실행합니다. 다른 플러그인이 설치한 패키지에 기대어 통과하지 않도록 하기 위해서입니다. pip는 PC의 전역 설정을 따르므로 사내 패키지 프록시를 쓰는 PC에서는 그대로 프록시를 거칩니다. 패키지 저장소 주소를 저장소 파일에 넣지 마세요.
 
 Office 파일을 만드는 플러그인은 `tests/samples.py`에 샘플 생성 코드를 두세요. `run_plugin_tests.py --samples out/samples`가 플러그인별로 샘플을 만듭니다. Windows에서는 `.\.venv\Scripts\python.exe scripts/run_plugin_tests.py --samples out/samples`, macOS에서는 `.venv/bin/python scripts/run_plugin_tests.py --samples out/samples`로 실행합니다. CI가 LibreOffice로 렌더링하고 [ooxml-validate](tools/ooxml-validate/)로 PowerPoint 복구 오류를 검사합니다.
 

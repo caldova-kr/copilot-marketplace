@@ -12,7 +12,7 @@ from pptx.util import Inches, Length, Pt
 
 from .model import DeckError, Finding
 from .shapes import split_name
-from .theme import resolve
+from .theme import _color_hex, resolve
 
 PROMPT = re.compile(r"click to (add|edit)|텍스트를 입력|제목을 입력|부제목을 입력|lorem ipsum|xxxx", re.IGNORECASE)
 TOLERANCE = Pt(1)
@@ -108,15 +108,27 @@ def _walk(shapes, mapping=_identity):
         yield shape, bounds(height), (width, height), bounds, axes
 
 
-def _scheme(prs) -> dict:
-    """Theme colors by name, including bg1/tx1-style aliases from the master color map."""
-    master = prs.slide_masters[0]
+COLOR_TAGS = tuple(f"{A}{tag}" for tag in ("srgbClr", "schemeClr", "sysClr", "scrgbClr", "hslClr", "prstClr"))
+
+
+def _hex(node):
+    """RGB hex of a literal DrawingML color; preset names stay as a marker that never matches the contract."""
+    if node.tag == f"{A}prstClr":
+        return f"prstClr:{node.get('val', '')}"
+    try:
+        return (_color_hex(node) or "").upper() or None
+    except (DeckError, TypeError, ValueError):
+        return None
+
+
+def _scheme(master) -> dict:
+    """Theme colors of a slide master by name, including bg1/tx1-style aliases from its color map."""
     theme = etree.fromstring(master.part.part_related_by(RT.THEME).blob).find(f".//{A}clrScheme")
     colors = {}
     for slot in theme if theme is not None else []:
         value = next(iter(slot), None)
-        if value is not None:
-            colors[slot.tag.split("}")[1]] = (value.get("val") if value.tag == f"{A}srgbClr" else value.get("lastClr", "")).upper()
+        if value is not None and _hex(value):
+            colors[slot.tag.split("}")[1]] = _hex(value)
     clr_map = master._element.find(qn("p:clrMap"))
     for alias, target in (clr_map.attrib.items() if clr_map is not None else []):
         if target in colors:
@@ -138,7 +150,12 @@ def _style_overridden(element, ref):
     if name == "lnRef":
         line = props.find(f"{A}ln") if props is not None else None
         return line is not None and any(line.find(tag) is not None for tag in FILLS)
-    return True  # effect and font references: effects aren't checked, run colors are checked directly
+    if name == "fontRef":
+        # The style's font color shows on text runs that set no color of their own.
+        runs = element.iter(qn("a:r"))
+        return all(run.find(qn("a:rPr")) is not None and any(run.find(qn("a:rPr")).find(tag) is not None for tag in FILLS)
+                   for run in runs if (run.findtext(qn("a:t")) or "").strip())
+    return True  # effect references: effects aren't checked
 
 
 # Lighter tones (transparency, tint, lighten) of a contract color stay inside the contract.
@@ -158,17 +175,19 @@ def _tone(node, value):
 
 def _colors(element, scheme):
     """(hex, is_text) for every color that shows, including p:style fill/line colors spPr doesn't override."""
-    for node in element.iter(f"{A}srgbClr", f"{A}schemeClr"):
+    for node in element.iter(*COLOR_TAGS):
         ancestors = list(node.iterancestors())
         style = next((parent for parent in ancestors if parent.tag == qn("p:style")), None)
+        ref = None
         if style is not None:
             ref = next(parent for parent in ancestors if parent.getparent() is style)
             if _style_overridden(style.getparent(), ref):
                 continue
-        value = node.get("val", "")
-        value = value.upper() if node.tag == f"{A}srgbClr" else scheme.get(value)
+        value = scheme.get(node.get("val", "")) if node.tag == f"{A}schemeClr" else _hex(node)
         if value:
-            yield _tone(node, value), any(parent.tag.endswith(("}rPr", "}defRPr", "}endParaRPr")) for parent in ancestors)
+            text = (ref is not None and ref.tag == qn("a:fontRef")) or any(
+                parent.tag.endswith(("}rPr", "}defRPr", "}endParaRPr")) for parent in ancestors)
+            yield _tone(node, value), text
 
 
 def _frames(shape):
@@ -203,7 +222,7 @@ def check(pptx_path: Path, deck=None) -> list:
 
     findings = []
     seen = set()
-    scheme = _scheme(prs)
+    schemes = {}
 
     def add(level, rule, slide_id, field, message, suggest=""):
         key = (rule, slide_id, field)
@@ -213,6 +232,11 @@ def check(pptx_path: Path, deck=None) -> list:
 
     for number, slide in enumerate(prs.slides, start=1):
         placed = []
+        # Each slide resolves theme colors through its own master; decks can carry several masters.
+        master = slide.slide_layout.slide_master
+        scheme = schemes.get(master.part.partname)
+        if scheme is None:
+            scheme = schemes[master.part.partname] = _scheme(master)
         for shape, box, (width, height), bounds, (shown_width, shown_height) in _walk(slide.shapes):
             parts = split_name(shape.name)
             slide_id, field = parts if parts else (f"slide{number}", shape.name)

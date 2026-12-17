@@ -53,9 +53,10 @@ foreach (var file in files)
             Console.WriteLine($"FAIL {file} {error.Part?.Uri} {error.Path?.XPath}: {error.Description}");
         }
     }
-    catch (Exception error) when (error is OpenXmlPackageException or InvalidDataException or IOException or NotSupportedException
-                                   or UnauthorizedAccessException or System.Xml.XmlException)
+    catch (Exception error)
     {
+        // A broken package can fail in many ways (FileFormatException, a missing part, bad XML);
+        // each one fails only that file so the remaining files are still validated.
         failed++;
         Console.WriteLine($"FAIL {file}: {error.Message}");
     }
