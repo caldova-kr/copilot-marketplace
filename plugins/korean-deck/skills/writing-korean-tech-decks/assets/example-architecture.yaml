@@ -22,6 +22,7 @@ vnet:
     - - name: snet-agc
         size: 24
         at: 0
+        width: 1.3
         items:
           - {icon: waf, name: WAF}
           - {id: agc, icon: agc, name: Application Gateway for Containers, public: true}

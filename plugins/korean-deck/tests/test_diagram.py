@@ -69,6 +69,17 @@ class DiagramTest(DeckCase):
             model.load_deck(self.deck(alias))
         self.assertIn("/24", str(caught.exception))
 
+    def test_route_entry_list_shape_and_icon_name_are_checked(self):
+        cases = {
+            "groups: 묶음 목록": {"groups": 1},
+            "첫 서브넷": {"routes": [{"from": "afd", "to": "api"}]},  # api sits in the second subnet of its row
+            "영문 아이콘": {"global": [{"id": "afd", "icon": "저장소", "name": "Azure Front Door"}]},
+        }
+        for expected, change in cases.items():
+            with self.subTest(expected=expected), self.assertRaises(model.DeckError) as caught:
+                model.load_deck(self.deck({**copy.deepcopy(ARCHITECTURE), **change}))
+            self.assertIn(expected, str(caught.exception))
+
     def test_pull_reports_diagram_text_edited_in_powerpoint(self):
         path = self.deck(copy.deepcopy(ARCHITECTURE))
         deck = model.load_deck(path)
@@ -84,6 +95,17 @@ class DiagramTest(DeckCase):
         changes = [(c.kind, c.before, c.after) for c in pull.diff(out, deck, self.dir) if c.field.startswith("diagram")]
         self.assertIn(("changed", "Event Hubs", "Event Hubs Premium"), changes)
         self.assertIn(("removed", "Storage", ""), changes)
+
+        # Swapping two labels keeps the same set of words; numbered comparison still reports both.
+        prs = Presentation(str(out))
+        texts = [shape for slide in prs.slides for shape in slide.shapes if shape.has_text_frame]
+        query = next(shape for shape in texts if shape.text_frame.text == "Query")
+        consumer = next(shape for shape in texts if shape.text_frame.text == "Consumer")
+        query.text_frame.paragraphs[0].runs[0].text, consumer.text_frame.paragraphs[0].runs[0].text = "Consumer", "Query"
+        prs.save(str(out))
+        changes = [(c.before, c.after) for c in pull.diff(out, deck, self.dir) if c.kind == "changed"]
+        self.assertIn(("Query", "Consumer"), changes)
+        self.assertIn(("Consumer", "Query"), changes)
 
     def test_legend_is_drawn_without_global_strip(self):
         architecture = copy.deepcopy(ARCHITECTURE)
@@ -103,6 +125,13 @@ class DiagramTest(DeckCase):
         with self.assertRaises(model.DeckError) as caught:
             build.build(deck, path, self.dir / "out" / "demo.pptx")
         self.assertIn("들어가지 않습니다", str(caught.exception))
+
+        wide = copy.deepcopy(ARCHITECTURE)
+        wide["groups"][0][0]["items"] += [{"icon": "storage", "name": f"S{n}"} for n in range(20)]
+        path = self.deck(wide)
+        with self.assertRaises(model.DeckError) as caught:
+            build.build(model.load_deck(path), path, self.dir / "out" / "demo.pptx")
+        self.assertIn("아이콘 칸", str(caught.exception))
 
 if __name__ == "__main__":
     unittest.main()

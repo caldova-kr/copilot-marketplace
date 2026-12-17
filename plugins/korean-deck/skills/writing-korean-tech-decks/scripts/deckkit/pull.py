@@ -63,18 +63,29 @@ def _slide_id(slide, known):
 
 
 def _diagram_changes(slide, sid, spec, deck, base):
-    """Diagram text comes from architecture.yaml: redraw it and compare the text, counts included."""
+    """Diagram text comes from architecture.yaml: redraw it and compare each numbered text (`_diagram.t<n>`)."""
+    import re
+
     from . import diagram  # imported late: diagram builds on modules this one shares
     from .theme import resolve
 
-    expected = Counter(_norm(text) for text in diagram.expected_texts(base, spec, resolve(deck)))
-    actual = Counter(_norm(shape.text_frame.text) for shape in all_shapes(slide.shapes)
-                     if shape.has_text_frame and (split_name(shape.name) or ("", ""))[1].startswith("_diagram.t"))
-    removed, added = list((expected - actual).elements()), list((actual - expected).elements())
+    expected = [_norm(text) for text in diagram.expected_texts(base, spec, resolve(deck))]
+    actual = {}
+    for shape in all_shapes(slide.shapes):
+        match = re.fullmatch(r"_diagram\.t(\d+)", (split_name(shape.name) or ("", ""))[1])
+        if match and shape.has_text_frame:
+            actual.setdefault(int(match.group(1)), []).append(_norm(shape.text_frame.text))
     field = f"diagram ({spec['diagram']})"
-    changes = [Change(sid, field, before, after, "changed") for before, after in zip(removed, added)]
-    changes += [Change(sid, field, before, "", "removed") for before in removed[len(added):]]
-    changes += [Change(sid, field, "", after, "added") for after in added[len(removed):]]
+    changes = []
+    for number, before in enumerate(expected, start=1):
+        shown = actual.pop(number, [])
+        if not shown:
+            changes.append(Change(sid, field, before, "", "removed"))
+            continue
+        if shown[0] != before:
+            changes.append(Change(sid, field, before, shown[0], "changed"))
+        changes += [Change(sid, field, "", extra, "added") for extra in shown[1:]]  # PowerPoint copies keep names
+    changes += [Change(sid, field, "", text, "added") for number in sorted(actual) for text in actual[number]]
     return changes
 
 

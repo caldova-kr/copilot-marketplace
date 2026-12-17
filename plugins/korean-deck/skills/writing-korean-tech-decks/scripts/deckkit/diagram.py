@@ -91,6 +91,8 @@ def _item(raw, where, errors, ids):
             "name": _texts(raw.get("name"), f"{where}.name", errors),
             "id": raw.get("id"), "pe": bool(raw.get("pe")), "public": bool(raw.get("public")),
             "proposed": bool(raw.get("proposed"))}
+    if not item["icon"] and isinstance(raw.get("icon"), str) and raw["icon"].strip():
+        errors.append(f"{where}.icon: 영문 아이콘 이름이나 별칭이 필요합니다(예: event-hubs): {raw['icon']}")
     _register(item, where, errors, ids)
     return item
 
@@ -284,7 +286,11 @@ def load(path: Path) -> dict:
             placed.append((subnet, cidr))
 
     groups = []
-    for r, raw_row in enumerate(data.get("groups") or []):
+    raw_groups = data.get("groups") or []
+    if not isinstance(raw_groups, list):
+        errors.append("groups: 묶음 목록(줄마다 묶음 1개 이상)이 필요합니다.")
+        raw_groups = []
+    for r, raw_row in enumerate(raw_groups):
         row = raw_row if isinstance(raw_row, list) else [raw_row]
         parsed = []
         for c, raw in enumerate(row):
@@ -352,6 +358,20 @@ def load(path: Path) -> dict:
                     group["flows"].append(flow)
                 else:
                     errors.append(f"groups.{group['name']}.flows: 같은 묶음 안 항목 id 두 개를 [from, to]로 적습니다: {flow}")
+    # Routes come in from the region's left edge, so their targets must sit in the first subnet or group of a row;
+    # anything further right would put the path over the shapes in front of it.
+    entry_points = set()
+    for row in arch["rows"]:
+        if row:
+            entry_points.add(row[0].get("id"))
+            entry_points.update(item.get("id") for item in _walk_items(row[0]["entries"]))
+    for row in groups:
+        if row:
+            entry_points.add(row[0].get("id"))
+            entry_points.update(item.get("id") for item in row[0]["items"])
+    for route in arch["routes"]:
+        if route["to"] not in entry_points:
+            errors.append(f"routes: {route['to']}는 줄의 첫 서브넷(또는 첫 묶음)에 두어야 경로가 다른 도형을 지나지 않습니다.")
     if errors:
         raise DeckError([f"{path}: {message}" for message in errors])
     return arch
@@ -386,17 +406,18 @@ def _ratio(svg: bytes) -> float:
         root = ElementTree.fromstring(svg)
     except ElementTree.ParseError:
         return 1.0
-    box = root.get("viewBox")
-    if box:
-        parts = [float(v) for v in re.split(r"[\s,]+", box.strip()) if v]
-        if len(parts) == 4 and parts[3] > 0:
-            return parts[2] / parts[3]
+    ratio = 1.0
     try:
-        width = float(re.sub(r"[a-z%]+$", "", root.get("width", "")))
-        height = float(re.sub(r"[a-z%]+$", "", root.get("height", "")))
-        return width / height if height else 1.0
-    except ValueError:
-        return 1.0
+        parts = [float(v) for v in re.split(r"[\s,]+", (root.get("viewBox") or "").strip()) if v]
+        if len(parts) == 4 and parts[2] > 0 and parts[3] > 0:
+            ratio = parts[2] / parts[3]
+        else:
+            width = float(re.sub(r"[a-z%]+$", "", root.get("width", "")))
+            height = float(re.sub(r"[a-z%]+$", "", root.get("height", "")))
+            ratio = width / height if width > 0 and height > 0 else 1.0
+    except (ValueError, OverflowError):
+        ratio = 1.0
+    return min(max(ratio, 0.25), 4.0)  # icons are near square; clamp odd files so the fallback stays tiny
 
 
 class Icons:
@@ -421,15 +442,21 @@ class Icons:
 class Canvas:
     def __init__(self, slide, sid, theme, icons, scale):
         self.slide, self.sid, self.theme, self.icons, self.k = slide, sid, theme, icons, scale
-        self.count = 0
+        self.count = self.source_count = 0
         self.font = theme["font"]
         self.colors = INK
         self.sources = []
 
     def name(self, shape, source=False):
         """Text from architecture.yaml gets a `t` so `pull` can compare it with a fresh drawing."""
-        self.count += 1
-        shape.name = f"{self.sid}:{FIELD}.{'t' if source else ''}{self.count}"
+        # Source text has its own numbering, so the same architecture always gives the same t-numbers whatever the
+        # scale or legend placement; `pull` compares by that number.
+        if source:
+            self.source_count += 1
+            shape.name = f"{self.sid}:{FIELD}.t{self.source_count}"
+        else:
+            self.count += 1
+            shape.name = f"{self.sid}:{FIELD}.{self.count}"
         return shape
 
     @staticmethod
@@ -513,7 +540,7 @@ class Canvas:
             frame.margin_left = frame.margin_right = frame.margin_top = frame.margin_bottom = 0
             frame.vertical_anchor = MSO_ANCHOR.MIDDLE
             run = frame.paragraphs[0].add_run()
-            run.text = "".join(part[0] for part in name.split("-")[:2]).upper() or "?"
+            run.text = "".join(part[0] for part in name.split("-")[:2] if part).upper() or "?"
             run.font.size, run.font.bold, run.font.name = Pt(max(5, size * 20)), True, self.font
             run.font.color.rgb = RGBColor.from_string(self.colors["accent"])
             frame.paragraphs[0].alignment = PP_ALIGN.CENTER
@@ -523,7 +550,7 @@ class Canvas:
         width = size * ratio if ratio <= 1 else size
         height = size if ratio <= 1 else size / ratio
         picture = self.name(self.slide.shapes.add_picture(
-            io.BytesIO(_png(max(1, round(64 * width / height)), 64)), self.emu(cx - width / 2),
+            io.BytesIO(_png(min(256, max(1, round(64 * width / height))), 64)), self.emu(cx - width / 2),
             self.emu(y + (size - height) / 2), self.emu(width), self.emu(height)))
         part = self.icons.parts.get(path)
         package = self.slide.part.package
@@ -629,19 +656,50 @@ class Layout:
             label = max(self.label_lines(item["name"], slot, 5.5) for item in entry["items"])
             return self.group_title(entry, width, 6) + self.public(entry) + self.s(0.2) + label + 0.04
         if entry["kind"] == "pool":
-            return self.c.line_height(5.5) + self.s(0.2) + 0.06
+            return self.c.text_height(entry["name"], 5.5, width - 0.08) + self.s(0.2) + 0.04
         return self.s(0.26) + 0.03 + self.label_lines(entry["name"], width) + (self.s(0.12) if entry["public"] else 0)
 
+    def least(self, entry):
+        """Narrowest column that still holds the entry's icons side by side."""
+        if entry["kind"] == "stack":
+            return max(self.least(part) for part in entry["entries"])
+        if entry["kind"] == "group":
+            return len(entry["items"]) * (self.s(0.2) + 0.06) + 0.06
+        if entry["kind"] == "pool":
+            return entry["nodes"] * self.s(0.17) + 0.12
+        return self.s(0.26) + 0.06
+
     def columns(self, subnet, width):
-        naturals = [self.natural(entry) for entry in subnet["entries"]]
-        total = sum(naturals)
-        gap = 0.06 * self.k
-        room = width - gap * (len(naturals) - 1)
-        return [room * value / total for value in naturals]
+        """Every column gets its least width first; the rest follows the natural (name) widths."""
+        entries = subnet["entries"]
+        room = width - 0.06 * self.k * (len(entries) - 1)
+        least = [self.least(entry) for entry in entries]
+        spare = room - sum(least)
+        if spare <= 0:
+            return [room * value / sum(least) for value in least]
+        wants = [max(self.natural(entry) - low, 0) for entry, low in zip(entries, least)]
+        total = sum(wants)
+        return [low + (spare * want / total if total else spare / len(entries)) for low, want in zip(least, wants)]
 
     @staticmethod
     def single(subnet):
         return len(subnet["entries"]) == 1 and subnet["entries"][0]["kind"] == "item"
+
+    def cramped(self, region, width):
+        """True when some icon slot is narrower than its icon; the caller tries a smaller scale or stops."""
+        def tight(entry, w):
+            return w + 0.005 < self.least(entry)
+
+        inner = width - 0.4
+        for row in self.arch["rows"]:
+            for subnet, sw in zip(row, self.row_widths(row, inner)):
+                if any(tight(entry, w) for entry, w in zip(subnet["entries"], self.columns(subnet, sw - 0.12))):
+                    return True
+        for row in self.group_rows(region):
+            widths = self.row_widths([{"width": len(g["items"])} for g in row], width - 0.24)
+            if any(w / len(group["items"]) < self.s(0.26) + 0.08 for group, w in zip(row, widths)):
+                return True
+        return False
 
     def subnet_height(self, subnet, width):
         inner = width - 0.12
@@ -678,8 +736,16 @@ class Layout:
         label = max(self.label_lines(item["name"], slot) for item in group["items"])
         return self.group_title(group, width, 6.5) + 0.01 + self.public(group) + self.s(0.26) + 0.03 + label + 0.05
 
+    def tag_below(self, width):
+        """Tags move under the region name in every block when one of them doesn't fit beside its name."""
+        return any(region["tag"] and self.c.width(region["label"], 8.5) + 0.24 + self.c.width(region["tag"], 6) + 0.14
+                   > width - 0.08 for region in self.arch["regions"])
+
+    def region_head(self, width):
+        return self.c.line_height(8.5) + 0.06 + (self.c.line_height(6) + 0.08 if self.tag_below(width) else 0)
+
     def block_height(self, region, width):
-        head = self.c.line_height(8.5) + 0.06
+        head = self.region_head(width)
         rg_head = self.heading(self.names("rg"), 7, width - 0.12 - 0.3) + 0.02
         vnet_head = self.heading(self.names("vnet", "cidr"), 6.5, width - 0.24 - 0.3) + 0.02
         vnet_inner = width - 0.12 - 0.12 - 0.16
@@ -733,7 +799,8 @@ class Layout:
             step = min(self.s(0.27), (width - 0.1) / entry["nodes"])
             start = x + (width - step * entry["nodes"]) / 2 + step / 2
             for n in range(entry["nodes"]):
-                c.icon(entry["icon"], start + step * n, y + c.line_height(5.5) + 0.01, self.s(0.17))
+                c.icon(entry["icon"], start + step * n, y + c.text_height(entry["name"], 5.5, width - 0.08) - 0.01,
+                       self.s(0.17))
             return
         self.draw_item(entry, x + width / 2, y, width, region=region)
 
@@ -781,9 +848,11 @@ class Layout:
         title_w = min(c.width(region["label"], 8.5) + 0.04, w - 0.16)
         c.text(x + 0.08, y + 0.03, title_w, region["label"], 8.5, True, PALETTE["vnet"], source=True)
         if region["tag"]:
-            c.pill(x + 0.08 + title_w + 0.1, y + 0.04, region["tag"],
+            below = self.tag_below(w)
+            c.pill(x + 0.08 if below else x + 0.08 + title_w + 0.1,
+                   y + c.line_height(8.5) + 0.05 if below else y + 0.04, region["tag"],
                    "C00000" if region["highlight"] else PALETTE["vnet"], source=True)
-        top = y + c.line_height(8.5) + 0.06
+        top = y + self.region_head(w)
         rg_x, rg_w = x + 0.06, w - 0.12
         c.box(rg_x, top, rg_w, y + h - 0.06 - top, fill=PALETTE["rg_fill"], line=PALETTE["rg"], width=1.0)
         c.icon("resource-groups", rg_x + 0.12, top + 0.04, self.s(0.15))
@@ -824,6 +893,9 @@ class Layout:
                     c.path(elbow(a, b), "inbound", 1.0)
                 if group.get("id"):
                     self.rects[group["id"]] = (gx, top, gw, row_h)
+                for item in group["items"]:
+                    if item.get("id"):
+                        self.parents[item["id"]] = (gx, top, gw, row_h)
                 gx += gw + 0.06
             top += row_h + 0.06
         for link in self.arch["links"]:
@@ -952,11 +1024,13 @@ def render(painter, slide, spec, box):
         block_h = max(heights)
         needed = (top - y) + outer + block_h + (0.08 if outer else 0)
         wide = max(global_width(canvas, arch) if strip_h else 0, legend_w + 0.16)
-        if needed <= h + 0.01 and wide <= w + 0.01:
+        cramped = any(layout.cramped(region, col_w) for region in regions)
+        if needed <= h + 0.01 and wide <= w + 0.01 and not cramped:
             break
     else:
         raise DeckError(f"{spec['id']}: 구성도가 슬라이드 본문에 들어가지 않습니다(높이 {needed:.1f}/{h:.1f}in, "
-                        f"너비 {wide:.1f}/{w:.1f}in). regions로 리전을 나눠 그리거나 항목·묶음·global 항목을 줄이세요.")
+                        f"너비 {wide:.1f}/{w:.1f}in{', 아이콘 칸 부족' if cramped else ''}). "
+                        "regions로 리전을 나눠 그리거나 항목·묶음·global 항목을 줄이세요.")
 
     # Legend, then the Internet · Global strip
     globals_ = {}
