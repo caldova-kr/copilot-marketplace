@@ -88,9 +88,8 @@ def _item(raw, where, errors, ids):
         errors.append(f"{where}: icon, name을 가진 매핑이 필요합니다.")
         return None
     item = {"kind": "item", "icon": _norm(_texts(raw.get("icon"), f"{where}.icon", errors)),
-            "name": _texts(raw.get("name"), f"{where}.name", errors),
-            "id": raw.get("id"), "pe": bool(raw.get("pe")), "public": bool(raw.get("public")),
-            "proposed": bool(raw.get("proposed"))}
+            "name": _texts(raw.get("name"), f"{where}.name", errors), "id": raw.get("id"),
+            **{key: _flag(raw, key, where, errors) for key in ("pe", "public", "proposed")}}
     if not item["icon"] and isinstance(raw.get("icon"), str) and raw["icon"].strip():
         errors.append(f"{where}.icon: 영문 아이콘 이름이나 별칭이 필요합니다(예: event-hubs): {raw['icon']}")
     _register(item, where, errors, ids)
@@ -101,6 +100,15 @@ def _items(raw_items, where, errors, ids):
     """Valid icon items only; the failures are already in errors."""
     return [item for item in (_item(raw, f"{where}.items[{n}]", errors, ids) for n, raw in enumerate(raw_items))
             if item]
+
+
+def _flag(raw, key, where, errors):
+    """true/false only; a quoted "false" would otherwise read as true."""
+    value = raw.get(key, False)
+    if not isinstance(value, bool):
+        errors.append(f"{where}.{key}: true 또는 false여야 합니다.")
+        return False
+    return value
 
 
 def _register(entry, where, errors, ids):
@@ -187,8 +195,14 @@ def load(path: Path) -> dict:
     if not isinstance(icons, list) or not all(isinstance(entry, str) for entry in icons):
         errors.append("icons: 아이콘 폴더 경로 목록이 필요합니다.")
         icons = []
-    arch["icons"] = [Path(entry).expanduser() if Path(entry).expanduser().is_absolute()
-                     else arch["base"] / Path(entry).expanduser() for entry in icons]
+    arch["icons"] = []
+    for entry in icons:
+        try:
+            folder = Path(entry).expanduser()
+        except RuntimeError:  # ~user that doesn't exist
+            errors.append(f"icons: 홈 폴더를 찾을 수 없는 경로입니다: {entry}")
+            continue
+        arch["icons"].append(folder if folder.is_absolute() else arch["base"] / folder)
 
     raw_global = data.get("global") or []
     if not isinstance(raw_global, list):
@@ -304,10 +318,10 @@ def load(path: Path) -> dict:
                 items = []
             group = {"kind": "group", "style": "plain", "name": _texts(raw.get("name"), f"{where}.name", errors),
                      "id": raw.get("id"), "items": _items(items, where, errors, ids),
-                     "only": raw.get("only") or [], "flows": raw.get("flows") or []}
+                     "only": [] if raw.get("only") is None else raw.get("only"), "flows": raw.get("flows") or []}
             _register(group, where, errors, ids)
-            if not isinstance(group["only"], list) or any(not isinstance(key, str) or key not in seen_regions
-                                                          for key in group["only"]):
+            if not isinstance(group["only"], list) or ("only" in raw and not group["only"]) or any(
+                    not isinstance(key, str) or key not in seen_regions for key in group["only"]):
                 errors.append(f"{where}.only: regions의 id 목록이어야 합니다.")
                 group["only"] = []
             parsed.append(group)
@@ -693,7 +707,11 @@ class Layout:
         inner = width - 0.4
         for row in self.arch["rows"]:
             for subnet, sw in zip(row, self.row_widths(row, inner)):
-                if any(tight(entry, w) for entry, w in zip(subnet["entries"], self.columns(subnet, sw - 0.12))):
+                if self.single(subnet):
+                    # The name sits beside the icon; keep room for a short word there.
+                    if sw - 0.12 - self.s(0.26) - 0.12 < 0.35:
+                        return True
+                elif any(tight(entry, w) for entry, w in zip(subnet["entries"], self.columns(subnet, sw - 0.12))):
                     return True
         for row in self.group_rows(region):
             widths = self.row_widths([{"width": len(g["items"])} for g in row], width - 0.24)
@@ -904,14 +922,14 @@ class Layout:
         return dict(self.rects), dict(self.parents)
 
 
-def legend(c, arch, used, x=0.0, y=0.0, draw=True):
-    """Only the marks the drawing uses, from x; returns the width so callers can place it before drawing."""
+def legend(c, arch, used, items, x=0.0, y=0.0, draw=True):
+    """Only the marks the drawing uses (links in `used`, flags of `items`), from x; returns the width so callers
+    can place it before drawing."""
     boxes = [("VNet", dict(fill=PALETTE["white"], line=PALETTE["vnet"], width=1.5)),
              ("Subnet", dict(fill=PALETTE["subnet_fill"], line=PALETTE["subnet"], dash=MSO_LINE.DASH)),
              ("RG", dict(fill=PALETTE["rg_fill"], line=PALETTE["rg"]))]
     if arch["subscription"]:
         boxes.append(("구독", dict(fill=PALETTE["sub_fill"])))
-    items = list(_all_items(arch))
     box_w = 0.55 * c.k
     cursor = x
     for text, style in boxes:
@@ -951,6 +969,21 @@ def global_item_width(c, item):
 
 def global_width(c, arch):
     return 0.2 + c.width("Internet · Global", 6.5) + sum(global_item_width(c, item) for item in arch["global"])
+
+
+def region_items(arch, region):
+    """Subnets, groups and items one region block draws (groups with `only` appear only in their regions)."""
+    items = []
+    for row in arch["rows"]:
+        for subnet in row:
+            items.append(subnet)
+            items += [entry for entry in _walk_items(subnet["entries"]) if entry["kind"] in ("item", "group")]
+    for row in arch["groups"]:
+        for group in row:
+            if not group["only"] or region["id"] in group["only"]:
+                items.append(group)
+                items += group["items"]
+    return items
 
 
 def _all_items(arch):
@@ -1004,7 +1037,12 @@ def render(painter, slide, spec, box):
     x, y, w, h = (value / EMU for value in box)
     icons = Icons(arch["icons"])
     gap = 0.1
-    used = {link["type"] for link in arch["routes"] + arch["links"]}
+    # The legend lists only what the chosen regions draw: groups limited by `only` may be left out.
+    visible = [region_items(arch, region) for region in regions]
+    ids = [{item["id"] for item in items if item.get("id")} for items in visible]
+    used = {route["type"] for route in arch["routes"] if any(route["to"] in seen for seen in ids)}
+    used |= {link["type"] for link in arch["links"] if any(link["from"] in seen and link["to"] in seen for seen in ids)}
+    shown = list(arch["global"]) + [item for items in visible for item in items if item["kind"] == "item"]
     ceiling = SCALE.get(len(regions), 1.0)
     # Start from the size the region count allows and step down to the base size before giving up.
     for k in sorted({ceiling, *(step for step in (1.25, 1.15, 1.1, 1.05, 1.0) if step <= ceiling)}, reverse=True):
@@ -1012,7 +1050,7 @@ def render(painter, slide, spec, box):
         layout = Layout(canvas, arch)
         strip_h = (0.26 * k + 0.12) if arch["global"] else 0
         # The legend sits at the right of the Global strip when both fit, otherwise on its own row above it.
-        legend_w = legend(canvas, arch, used, draw=False)
+        legend_w = legend(canvas, arch, used, shown, draw=False)
         inline = bool(strip_h) and global_width(canvas, arch) + legend_w + 0.25 <= w
         legend_h = 0 if inline else canvas.line_height(6.5) + 0.06 + 0.08
         lanes = len(regions) * len(arch["routes"])
@@ -1035,7 +1073,7 @@ def render(painter, slide, spec, box):
     # Legend, then the Internet · Global strip
     globals_ = {}
     if not inline:
-        legend(canvas, arch, used, x + w - legend_w - 0.08, y)
+        legend(canvas, arch, used, shown, x + w - legend_w - 0.08, y)
     y += legend_h
     if strip_h:
         canvas.box(x, y, w, strip_h, fill=PALETTE["strip"])
@@ -1056,7 +1094,7 @@ def render(painter, slide, spec, box):
                 globals_[item["id"]] = icon
             cursor += global_item_width(canvas, item)
         if inline:
-            legend(canvas, arch, used, x + w - legend_w - 0.08, mid - (canvas.line_height(6.5) + 0.06) / 2)
+            legend(canvas, arch, used, shown, x + w - legend_w - 0.08, mid - (canvas.line_height(6.5) + 0.06) / 2)
     if outer:
         canvas.box(x, top, w, outer + block_h + 0.08, fill=PALETTE["sub_fill"])
         # Inset past the first region's route edge so the incoming path doesn't cross the icon.

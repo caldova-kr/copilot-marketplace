@@ -74,6 +74,10 @@ class DiagramTest(DeckCase):
             "groups: 묶음 목록": {"groups": 1},
             "첫 서브넷": {"routes": [{"from": "afd", "to": "api"}]},  # api sits in the second subnet of its row
             "영문 아이콘": {"global": [{"id": "afd", "icon": "저장소", "name": "Azure Front Door"}]},
+            "true 또는 false": {"global": [{"id": "afd", "icon": "front-door", "name": "AFD", "public": "false"}]},
+            "홈 폴더": {"icons": ["~no-such-user-for-test/icons"]},
+            "only": {"groups": [[{"name": "데이터", "only": False, "items": [{"icon": "storage", "name": "Storage"}]}]],
+                     "links": [{"from": "agc", "to": "api"}]},
         }
         for expected, change in cases.items():
             with self.subTest(expected=expected), self.assertRaises(model.DeckError) as caught:
