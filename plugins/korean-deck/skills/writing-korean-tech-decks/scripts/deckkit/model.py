@@ -197,6 +197,8 @@ def _validate_slide(slide, where, errors):
         slide["diagram"] = _text(slide.get("diagram"), f"{where}.diagram", errors)
         if "regions" in slide:
             slide["regions"] = _texts(slide["regions"], f"{where}.regions", errors)
+        if "flows" in slide and slide["flows"] not in ("all", "cross"):
+            errors.append(f"{where}.flows: all(리전 안 흐름까지) 또는 cross(리전 사이 흐름만)여야 합니다.")
     elif kind == "code" and "panels" in slide:
         panels = slide.get("panels")
         if not isinstance(panels, list) or len(panels) != 2:

@@ -20,6 +20,6 @@
 | DocumentDB | 원본 저장 |
 | Key Vault, Container Registry, Log Analytics | 리전 운영 |
 
-## 글로벌 관리 영역 (North Europe)
+## 통합 모니터링 (Korea Central)
 
-설정 원본, 통합 모니터링(지표만 모음).
+리전별 지표를 한국 리전에서 모아 봄.

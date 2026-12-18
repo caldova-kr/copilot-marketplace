@@ -65,21 +65,28 @@ ARCHITECTURE = {
     "regions": [{"id": "kr", "location": "koreacentral", "label": "Korea Central", "cidr": "10.65.0.0/20",
                  "tag": "한국 계정"},
                 {"id": "us", "location": "eastus2", "label": "East US 2", "cidr": "10.33.0.0/20", "highlight": True}],
-    "vnet": {"rows": [
+    "vnet": {"id": "vnet", "rows": [
         [{"name": "snet-agc", "size": 24, "at": 0,
-          "items": [{"icon": "waf", "name": "WAF"}, {"id": "agc", "icon": "agc", "name": "AGC", "public": True}]},
-         {"name": "snet-aks", "size": 22, "at": 1, "width": 2,
-          "items": [[{"id": "api", "group": "API", "style": "api", "items": [{"icon": "k8s-service", "name": "Query"}]},
-                     {"group": "Worker", "style": "worker", "items": [{"icon": "k8s-deployment", "name": "Consumer"}]}],
-                    {"pool": "User", "nodes": 3}]}],
-        [{"name": "AzureFirewallSubnet", "size": 26, "at": 8, "proposed": True,
-          "items": [{"icon": "firewall", "name": "Firewall", "proposed": True}]},
-         {"id": "pe", "name": "snet-pe", "size": 24, "at": 1, "items": [{"icon": "pe", "name": "Private Endpoint"}]}]]},
+          "items": [{"id": "agc", "icon": "agc", "name": "AGC", "public": True, "waf": True}]},
+         {"name": "snet-aks", "size": 22, "at": 1, "width": 2, "udr": True,
+          "items": [{"id": "aks", "cluster": "AKS", "pools": [
+              {"id": "apps", "pool": "User", "items": [
+                  {"id": "api", "group": "API", "style": "api", "items": [{"icon": "k8s-service", "name": "Query"}]},
+                  {"group": "Worker", "style": "worker", "items": [{"icon": "k8s-deployment", "name": "Consumer"}]}]},
+              {"pool": "System", "items": [{"icon": "k8s-pod", "name": "ALB"}]}]}]}],
+        [{"id": "pe", "name": "snet-pe", "size": 24, "at": 1, "items": [{"icon": "pe", "name": "Private Endpoint"}]},
+         {"id": "fwsubnet", "name": "AzureFirewallSubnet", "size": 26, "at": 8, "proposed": True,
+          "items": [{"id": "fw", "icon": "firewall", "name": "Firewall", "proposed": True}]}]]},
     "groups": [[{"id": "data", "name": "데이터", "items": [{"id": "evh", "icon": "event-hubs", "name": "Event Hubs", "pe": True},
                                                        {"id": "st", "icon": "storage", "name": "Storage", "pe": True}],
-                 "flows": [["evh", "st"]]}]],
+                 "flows": [["evh", "st"]]},
+                {"id": "mon", "name": "모니터링", "only": ["us"], "items": [{"icon": "log-analytics", "name": "Logs"}]},
+                {"id": "hub", "name": "통합", "only": ["kr"], "items": [{"icon": "log-analytics", "name": "Logs"}]}]],
     "routes": [{"from": "afd", "to": "agc"}],
-    "links": [{"from": "agc", "to": "api"}, {"from": "pe", "to": "data", "type": "data"}],
+    "links": [{"from": "agc", "to": "api"}, {"from": "pe", "to": "data", "type": "private"},
+              {"from": "aks", "to": "fwsubnet", "type": "outbound"}, {"from": "vnet", "to": "hub", "type": "telemetry"}],
+    "egress": {"from": "fw", "name": "Internet"},
+    "collect": [{"from": "mon", "to": "hub"}],
 }
 
 
