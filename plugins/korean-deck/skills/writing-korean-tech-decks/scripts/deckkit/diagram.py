@@ -471,7 +471,7 @@ def load(path: Path) -> dict:
             errors.append("egress: from, name 매핑이 필요합니다(예: {from: fw, name: Internet}).")
         else:
             name = _texts(raw.get("name", "Internet"), "egress.name", errors)
-            if raw.get("from") not in corner:
+            if not isinstance(raw.get("from"), str) or raw["from"] not in corner:
                 errors.append("egress.from: VNet 줄의 마지막 서브넷(또는 그 안 항목) id여야 오른쪽으로 나가는 "
                               f"경로가 다른 도형을 지나지 않습니다: {raw.get('from')}")
             elif name:
@@ -1442,20 +1442,29 @@ def render(painter, slide, spec, box):
     # Collected paths: down out of each region, along a lane under the blocks, up into the one central place.
     # Arrivals spread across the target's bottom edge, in the order their sources sit left to right.
     rects_of = {region["id"]: rects for region, _, rects, _ in region_rects}
+    # An item's box leaves out its name below; vertical ends use the bottom of the group holding it.
+    parents_of = {region["id"]: parents for region, _, _, parents in region_rects}
+
+    def bottom(region_id, key):
+        x0, y0, w0, h0 = rects_of[region_id][key]
+        holder = parents_of[region_id].get(key, (x0, y0, w0, h0))
+        return holder[1] + holder[3]
+
     block_bottom = top + outer + block_h
     arrivals = {}
     for c, source in below:
         arrivals.setdefault((c["region"], c["to"]), []).append((c, source))
     lane = 0
     for (region_id, target_id), group in arrivals.items():
-        tx, ty, tw, th = rects_of[region_id][target_id]
+        tx, _, tw, _ = rects_of[region_id][target_id]
+        target_bottom = bottom(region_id, target_id)
         group.sort(key=lambda pair: rects_of[pair[1]["id"]][pair[0]["from"]][0])
         for n, (c, source) in enumerate(group):
-            sx, sy, sw, sh = rects_of[source["id"]][c["from"]]
+            sx, _, sw, _ = rects_of[source["id"]][c["from"]]
             lane_y = block_bottom + 0.04 + LANE * lane
             ex = tx + tw * (n + 1) / (len(group) + 1)
-            canvas.path([(sx + sw / 2, sy + sh + 0.02), (sx + sw / 2, lane_y), (ex, lane_y), (ex, ty + th + 0.02)],
-                        "telemetry")
+            canvas.path([(sx + sw / 2, bottom(source["id"], c["from"]) + 0.02), (sx + sw / 2, lane_y), (ex, lane_y),
+                         (ex, target_bottom + 0.02)], "telemetry")
             lane += 1
     return canvas.sources
 

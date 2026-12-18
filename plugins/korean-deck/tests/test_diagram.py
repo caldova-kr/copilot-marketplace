@@ -131,6 +131,8 @@ class DiagramTest(DeckCase):
                             "links": [], "routes": [], "egress": None},
             "egress: from, name": {"egress": ["fw"]},
             "egress.from": {"egress": {"from": "agc"}},  # first subnet of a row: the path would cross the row
+            "egress.from: VNet": {"egress": {}},
+            "egress.from: VNet ": {"egress": {"from": ["fw"]}},
             "모이는 곳은": {"collect": [{"from": "mon", "to": "data"}]},  # data is drawn in every region
             "collect: from, to 매핑": {"collect": {"from": "mon"}},
         }
