@@ -687,6 +687,9 @@ class Canvas:
             run.font.size, run.font.bold, run.font.name = Pt(max(5, size * 20)), True, self.font
             run.font.color.rgb = RGBColor.from_string(self.colors["accent"])
             frame.paragraphs[0].alignment = PP_ALIGN.CENTER
+            # The letters stand for the service; alt text names it in full, as the official icon would.
+            readable = " ".join(word.capitalize() for word in ALIASES.get(name, name).split("-"))
+            shape._element.nvSpPr.cNvPr.set("descr", alt or readable)
             return (cx - size / 2, y, size, size)
         svg = path.read_bytes()
         ratio = _ratio(svg)
