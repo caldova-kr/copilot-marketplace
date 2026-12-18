@@ -1295,6 +1295,7 @@ def source_texts(arch):
 
 def icon_names(arch):
     names = {item["icon"] for item in _all_items(arch)}
+    names.update(icon for flag, (icon, _) in BADGES.items() if any(item[flag] for item in _all_items(arch)))
     for row in arch["rows"]:
         for subnet in row:
             names.update(entry["icon"] for entry in _walk_items(subnet["entries"]) if entry["kind"] == "cluster")
