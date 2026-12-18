@@ -379,7 +379,8 @@ def _glyph_box(shape, place):
         size = next((run.font.size for run in paragraph.runs if run.font.size), None) or Pt(6)
         widths.append((_width(paragraph.text, size), paragraph.alignment))
     glyphs = min(width, max(value for value, _ in widths))
-    start = left + ((width - glyphs) / 2 if widths[0][1] == PP_ALIGN.CENTER else 0)
+    align = widths[0][1]
+    start = left + {PP_ALIGN.CENTER: (width - glyphs) / 2, PP_ALIGN.RIGHT: width - glyphs}.get(align, 0)
     return _mapped(place, start, top, glyphs, height)
 
 
@@ -429,7 +430,12 @@ def _crossings(slide):
         elif shape._element.tag == qn("p:pic"):
             things.append((box, shape._element.nvPicPr.cNvPr.get("descr") or "아이콘"))
         elif shape.has_text_frame and shape.text_frame.text.strip():
-            things.append((_glyph_box(shape, place), shape.text_frame.text.replace("\n", " ")))
+            text = shape.text_frame.text.replace("\n", " ")
+            # Names are text boxes and only the words count; a lettered box is a stand-in icon, all of it counts.
+            if shape.shape_type == MSO_SHAPE_TYPE.TEXT_BOX:
+                things.append((_glyph_box(shape, place), text))
+            else:
+                things.append((box, f"{text} 아이콘"))
     for (slide_id, field), points in lines:
         for box, label in things:
             if any(_hits(a, b, box) for a, b in zip(points, points[1:])):
