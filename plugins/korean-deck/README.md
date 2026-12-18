@@ -52,4 +52,5 @@ LibreOffice가 있으면 슬라이드 이미지를 만들어 화면을 확인합
 
 - 덱 폴더에 `.venv`, `deck.yaml`, `assets/`, `out/`을 만들고 Python 패키지(python-pptx, PyYAML, Pygments)를 설치합니다. 전역 Python 환경은 바꾸지 않습니다.
 - 이미지를 내려받을 때 Microsoft Learn, 제품 아이콘 페이지, 오픈소스 프로젝트 등 외부 사이트에 접속합니다. 구성도 아이콘은 사용자가 받은 폴더에서 읽기만 하며, 스크립트가 직접 내려받지 않습니다. 이미지 사용 기준은 Microsoft 직원 기준이며 [자료와 이미지](skills/writing-korean-tech-decks/references/images.md)에 정리되어 있습니다. 사내 자료(EngHub)는 원고에 `sharing: internal`을 지정한 덱에서만 사용합니다.
+- 배포된 Azure 환경에서 구성도 초안을 만들 때만, 사용자가 요청하면 `az login` 자격으로 리소스 그룹을 읽기 전용 조회합니다(`Reader` 권한). Microsoft의 [azure-resource-lookup](https://github.com/microsoft/azure-skills) 스킬이 설치되어 있으면 그것을, 없으면 Azure CLI를 씁니다. 리소스를 바꾸지 않습니다.
 - 결과는 원고의 `id` 이름으로 `out/<id>.pptx`에 저장하고, 다시 `build`하면 같은 파일을 덮어씁니다(`-o`로 지정한 파일도 같음). PowerPoint에서 고친 내용이 있으면 `build` 전에 `pull`로 원고에 반영합니다.

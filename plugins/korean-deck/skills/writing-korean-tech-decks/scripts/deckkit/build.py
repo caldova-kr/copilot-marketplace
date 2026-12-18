@@ -748,6 +748,10 @@ class Painter:
 
     def kind_image(self, slide, spec):
         self.image_content(slide, spec)
+        # Alt text for screen readers and PowerPoint's accessibility check: the caption, else the slide title.
+        for shape in slide.shapes:
+            if shape.name.startswith(f"{spec['id']}:image"):
+                shape._element.nvPicPr.cNvPr.set("descr", spec.get("caption") or spec["title"])
         self.highlight(slide, spec)
 
     def highlight(self, slide, spec):

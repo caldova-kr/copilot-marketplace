@@ -2,7 +2,8 @@
 
 The slide points to an architecture file (YAML). Every region gets the same block (subscription > region > resource
 group > VNet > subnets, then PaaS groups), drawn side by side with PowerPoint shapes, official SVG icons and
-orthogonal connectors. Shapes are named `<slide id>:_diagram.<n>` so deck checks skip theme rules and overlaps for them.
+orthogonal connectors. Shapes are named `<slide id>:_diagram.<n>` so deck checks skip the theme's color and size
+rules for them; overlaps are still checked, and `crossings` finds connectors running over unrelated icons or names.
 """
 import io
 import ipaddress
@@ -673,7 +674,8 @@ class Canvas:
         self.text(x, y + 0.02, w, text, 6, True, "FFFFFF" if filled else color, PP_ALIGN.CENTER, source=source)
         return w
 
-    def icon(self, name, cx, y, size):
+    def icon(self, name, cx, y, size, alt=None):
+        """alt: alt text, the name the source gives the item; badges and other marks use the service name."""
         path = self.icons.find(name)
         if path is None:  # readable stand-in until the official icon folder is set
             shape = self.box(cx - size / 2, y, size, size, fill=PALETTE["white"], line=self.colors["accent"], width=0.75)
@@ -694,6 +696,7 @@ class Canvas:
             # 256 px tall keeps the rounding of the ratio well inside the deck check's 2 % image-ratio limit.
             io.BytesIO(_png(min(1024, max(1, round(256 * width / height))), 256)), self.emu(cx - width / 2),
             self.emu(y + (size - height) / 2), self.emu(width), self.emu(height)))
+        picture._element.nvPicPr.cNvPr.set("descr", alt or LABEL_RE.sub("", path.stem).replace("-", " "))
         part = self.icons.parts.get(path)
         package = self.slide.part.package
         if part is None or part.package is not package:
@@ -1011,7 +1014,7 @@ class Layout:
         if item["public"]:
             c.pill(cx - 0.05, y, "Public", PALETTE["public"], filled=True)
             top += self.s(0.12)
-        box = c.icon(item["icon"], cx - self.badge_width(item) / 2, top, self.s(size))
+        box = c.icon(item["icon"], cx - self.badge_width(item) / 2, top, self.s(size), item["name"])
         box = self.badge(box, top, item)
         c.text(cx - width / 2, top + self.s(size) + 0.03, width, item["name"], base,
                color=self.c.colors["accent"] if item["proposed"] else None, align=PP_ALIGN.CENTER, source=True)
@@ -1041,7 +1044,7 @@ class Layout:
             h = self.entry_height(entry, width)
             c.box(x, y, width, h, fill=PALETTE["white"], line=PALETTE["cluster"], width=1.0)
             size = self.s(0.16)
-            c.icon(entry["icon"], x + 0.05 + size / 2, y + 0.03, size)
+            c.icon(entry["icon"], x + 0.05 + size / 2, y + 0.03, size, entry["name"])
             name_w = width - 0.12 - size
             c.text(x + 0.09 + size, y + 0.03 + max(0, (size - c.text_height(entry["name"], 6.5, name_w)) / 2), name_w,
                    entry["name"], 6.5, True, source=True)
@@ -1090,7 +1093,7 @@ class Layout:
                 c.pill(inner_x, top, "Public", PALETTE["public"], filled=True)
                 top += self.s(0.12)
             size = self.s(0.26)
-            icon = c.icon(item["icon"], inner_x + size / 2 + 0.04, top, size)
+            icon = c.icon(item["icon"], inner_x + size / 2 + 0.04, top, size, item["name"])
             icon = self.badge(icon, top, item)
             # The name starts after the icon's full slot and its badges, also when a narrow icon leaves room.
             label_x = inner_x + 0.04 + size + self.badge_width(item) + 0.06
@@ -1392,7 +1395,7 @@ def render(painter, slide, spec, box):
         cursor = x + 0.2 + canvas.width(tag, 6.5)
         for item in arch["global"]:
             width = canvas.width(item["name"], 7) + 0.04
-            icon = canvas.icon(item["icon"], cursor + 0.15 * k, mid - 0.13 * k, 0.26 * k)
+            icon = canvas.icon(item["icon"], cursor + 0.15 * k, mid - 0.13 * k, 0.26 * k, item["name"])
             name_x = cursor + 0.32 * k
             layout.badge(icon, mid - 0.13 * k, item)
             name_x += sum(item[flag] for flag in BADGES) * (k * Layout.BADGE + 0.02)
