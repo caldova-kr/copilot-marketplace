@@ -70,7 +70,8 @@ def _identity(x, y):
 
 
 def _walk(shapes, mapping=_identity):
-    """Yield (shape, slide-space bounding box, (width, height)) through group scaling and rotation."""
+    """Yield (shape, slide-space bounding box, (width, height), bounds, shown axes, place) through group scaling and
+    rotation; place maps a point in the shape's own unrotated frame to slide space."""
     for shape in shapes:
         left, top, width, height = _box(shape)
         center_x, center_y = left + width / 2, top + height / 2
@@ -108,7 +109,7 @@ def _walk(shapes, mapping=_identity):
         axes = tuple(math.dist(origin, place(*corner)) for corner in ((left + width, top), (left, top + height)))
         # Text is measured in the shape's own coordinates: a scaled group scales its text along with the box.
         # Pictures compare the displayed axis lengths, so a group stretched on one axis shows as distortion.
-        yield shape, bounds(height), (width, height), bounds, axes
+        yield shape, bounds(height), (width, height), bounds, axes, place
 
 
 COLOR_TAGS = tuple(f"{A}{tag}" for tag in ("srgbClr", "schemeClr", "sysClr", "scrgbClr", "hslClr", "prstClr"))
@@ -240,7 +241,7 @@ def check(pptx_path: Path, deck=None) -> list:
         scheme = schemes.get(master.part.partname)
         if scheme is None:
             scheme = schemes[master.part.partname] = _scheme(master)
-        for shape, box, (width, height), bounds, (shown_width, shown_height) in _walk(slide.shapes):
+        for shape, box, (width, height), bounds, (shown_width, shown_height), _ in _walk(slide.shapes):
             parts = split_name(shape.name)
             slide_id, field = parts if parts else (f"slide{number}", shape.name)
             # Diagram shapes use meaning colors and their own sizes; their overlaps with each other are allowed below.
@@ -350,28 +351,44 @@ def check(pptx_path: Path, deck=None) -> list:
     return findings
 
 
-def _freeform_points(shape):
-    """Slide-space points (EMU) of a freeform line, or None for other shapes."""
+def _freeform_points(shape, place=lambda x, y: (x, y)):
+    """Points of a freeform line in slide space (EMU), or None for other shapes. The shape's own flip is applied
+    here; place adds its rotation and any group transforms (see _walk)."""
     path = shape._element.find(f".//{qn('a:custGeom')}/{qn('a:pathLst')}/{qn('a:path')}")
     if path is None:
         return None
-    scale_x = shape.width / int(path.get("w")) if int(path.get("w", 0)) else 0
-    scale_y = shape.height / int(path.get("h")) if int(path.get("h", 0)) else 0
-    return [(shape.left + int(point.get("x")) * scale_x, shape.top + int(point.get("y")) * scale_y)
-            for point in path.iter(qn("a:pt"))]
+    left, top, width, height = _box(shape)
+    scale_x = width / int(path.get("w")) if int(path.get("w", 0)) else 0
+    scale_y = height / int(path.get("h")) if int(path.get("h", 0)) else 0
+    xfrm = shape._element.spPr.find(qn("a:xfrm"))
+    flip_x = xfrm is not None and xfrm.get("flipH") in ("1", "true")
+    flip_y = xfrm is not None and xfrm.get("flipV") in ("1", "true")
+    points = []
+    for point in path.iter(qn("a:pt")):
+        x, y = int(point.get("x")) * scale_x, int(point.get("y")) * scale_y
+        points.append(place(left + (width - x if flip_x else x), top + (height - y if flip_y else y)))
+    return points
 
 
-def _glyph_box(shape):
-    """Box the text itself covers: a label box is often as wide as its slot, the words only fill the middle."""
-    frame = shape.text_frame
+def _glyph_box(shape, place):
+    """Slide-space box the text itself covers: a label box is often as wide as its slot, the words only fill the
+    middle."""
+    left, top, width, height = _box(shape)
     widths = []
-    for paragraph in frame.paragraphs:
+    for paragraph in shape.text_frame.paragraphs:
         size = next((run.font.size for run in paragraph.runs if run.font.size), None) or Pt(6)
         widths.append((_width(paragraph.text, size), paragraph.alignment))
-    width = min(shape.width, max(value for value, _ in widths))
-    align = widths[0][1]
-    left = shape.left + ((shape.width - width) / 2 if align == PP_ALIGN.CENTER else 0)
-    return left, shape.top, width, shape.height
+    glyphs = min(width, max(value for value, _ in widths))
+    start = left + ((width - glyphs) / 2 if widths[0][1] == PP_ALIGN.CENTER else 0)
+    return _mapped(place, start, top, glyphs, height)
+
+
+def _mapped(place, left, top, width, height):
+    """Slide-space bounding box of a local box after rotation and group transforms."""
+    corners = [place(x, y) for x, y in ((left, top), (left + width, top), (left, top + height),
+                                        (left + width, top + height))]
+    xs, ys = [x for x, _ in corners], [y for _, y in corners]
+    return min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)
 
 
 def _hits(a, b, box, inset=Inches(0.015)):
@@ -401,18 +418,18 @@ def _crossings(slide):
     """Diagram connectors running over icons or names. Connectors stop just outside the boxes they join, so any
     icon or name a connector runs through is an unrelated one, whether the engine or a later edit put it there."""
     lines, things = [], []
-    for shape in slide.shapes:
+    # Through groups too: grouping diagram shapes in PowerPoint keeps their names, and must not hide a crossing.
+    for shape, box, _, _, _, place in _walk(slide.shapes):
         parts = split_name(shape.name)
         if not parts or not parts[1].startswith("_diagram."):
             continue
-        points = _freeform_points(shape)
+        points = _freeform_points(shape, place)
         if points and len(points) >= 2:
             lines.append((parts, points))
         elif shape._element.tag == qn("p:pic"):
-            things.append(((shape.left, shape.top, shape.width, shape.height),
-                           shape._element.nvPicPr.cNvPr.get("descr") or "아이콘"))
+            things.append((box, shape._element.nvPicPr.cNvPr.get("descr") or "아이콘"))
         elif shape.has_text_frame and shape.text_frame.text.strip():
-            things.append((_glyph_box(shape), shape.text_frame.text.replace("\n", " ")))
+            things.append((_glyph_box(shape, place), shape.text_frame.text.replace("\n", " ")))
     for (slide_id, field), points in lines:
         for box, label in things:
             if any(_hits(a, b, box) for a, b in zip(points, points[1:])):
