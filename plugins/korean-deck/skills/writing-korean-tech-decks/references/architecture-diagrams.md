@@ -5,6 +5,7 @@ TA(Technical Architecture) 문서나 아키텍처 초안을 Azure 랜딩존 관�
 ## 목차
 
 - [그리기 전 판단](#그리기-전-판단)
+- [기존 환경에서 시작](#기존-환경에서-시작)
 - [원고 작성](#원고-작성)
 - [표현 규칙](#표현-규칙)
 - [공식 아이콘 준비](#공식-아이콘-준비)
@@ -24,11 +25,27 @@ TA(Technical Architecture) 문서나 아키텍처 초안을 Azure 랜딩존 관�
 | 공개 노출 | 인터넷에서 직접 닿는 진입점만 `public: true`. WAF가 어디에 붙는지 확인한다(Front Door WAF를 끄고 AGC에 WAF를 두면 AGC가 Public) |
 | 제안 | TA에 없지만 랜딩존으로 필요한 것(Firewall, Bastion, DNS 등)은 `proposed: true`로 파란 글자 |
 | 한 곳에 모이는 리소스 | 통합 모니터링, 설정 원본처럼 리전 하나에만 두는 것은 TA의 영역 이름(예: 글로벌 관리 영역)만 보고 리전을 정하지 않는다. 어느 리전에 모이는지 확인한다 |
+| 근거 | 항목마다 TA 어디에서 왔는지 원고에 주석(`# TA 3.2`)으로 남긴다. TA 표현에서 추정한 것은 그리기 전에 확인하고, TA에 없는 것은 `proposed` |
 | 미확정 앱 동작 | 설정 동기화 주기처럼 확정되지 않은 동작은 인프라 구성도에 넣지 않는다 |
 
 결정이 필요한 항목은 그림에 넣지 말고 사용자에게 묻는다. 예: "북미를 먼저 오픈하면 한국의 통합 모니터링도 함께 열어야 하나요?"
 
 표현 방식(배치, 화살표, 묶는 방법)은 말로 묻기보다 바꿔서 `deck.py render` 이미지를 보여 주고 의견을 받는다. 그림을 봐야 판단할 수 있는 경우가 많다.
+
+## 기존 환경에서 시작
+
+TA 대신(또는 TA와 함께) 이미 배포된 Azure 환경이나 IaC(Bicep, Terraform, ARM)가 있으면 그것으로 `architecture.yaml` 초안을 만든다. 초안은 사용자에게 보여 TA·의도와 다른 점(테스트용 리소스, 빠진 리전)을 확인한 뒤 그린다. 실제 구성과 그림이 다르면 그림만 보고는 알 수 없기 때문이다.
+
+- **IaC**: 파일을 직접 읽어 VNet·서브넷 주소, 리소스 종류, Private Endpoint 대상을 옮긴다.
+- **배포된 환경**: Microsoft 공식 스킬 [azure-resource-lookup](https://github.com/microsoft/azure-skills)이 설치되어 있으면 그 스킬로 리소스 그룹의 리소스 목록을 조회한다. 없으면 Azure CLI로 읽기만 한다. 두 OS에서 명령이 같다.
+
+```sh
+az resource list -g <리소스 그룹> --query "[].{name:name, resourceType:type, location:location}" -o table
+az network vnet list -g <리소스 그룹> --query "[].{name:name, cidr:addressSpace.addressPrefixes, subnets:subnets[].{name:name, prefix:addressPrefix || addressPrefixes[0]}}" -o yaml
+az network private-endpoint list -g <리소스 그룹> --query "[].{name:name, target:privateLinkServiceConnections[0].privateLinkServiceId}" -o table
+```
+
+필요 권한은 리소스 그룹 `Reader`다. 조회는 사용자의 `az login` 자격으로 Azure에만 요청하고, 결과는 원고 초안에만 쓴다. 구독 ID, 리소스 ID, 공인 IP는 그림에 넣지 않는다.
 
 ## 원고 작성
 
@@ -73,7 +90,7 @@ TA(Technical Architecture) 문서나 아키텍처 초안을 Azure 랜딩존 관�
 
 화살표는 그림마다 역할을 나눈다. 리전 2곳 이상을 나란히 그리면 기본(`flows: cross`)으로 리전 사이 흐름만 그린다: `routes`(Front Door에서 리전마다 가는 경로)와 `collect`(다른 리전에서 모이는 곳으로). 리전 안 구성은 배치(서브넷, 클러스터 > 노드 풀, UDR 아이콘)로 보인다. 리전 1곳을 그리면 기본(`flows: all`)으로 `links`, `flows`, `egress`까지 모두 그린다. 그래서 덱은 보통 리전 전체 개요 1장과 리전별 상세 장으로 나눈다.
 
-`deck.py check`가 주소와 참조를 검사한다. 본문에 들어가지 않거나 아이콘 칸이 아이콘보다 좁으면 `build`가 글자를 줄이지 않고 오류를 낸다. 서브넷 `width`나 묶음 수를 조정하거나 `regions`로 나눠 그린다. 리전 CIDR 겹침, VNet 밖 서브넷, 서브넷끼리 겹침, AzureFirewallSubnet·AzureBastionSubnet /26 미만, GatewaySubnet /27 미만, AGC 서브넷 /24 미만, 없는 id 참조는 오류다.
+`deck.py check`가 주소와 참조를 검사한다. 만든 PPT에서는 연결선이 관계없는 아이콘이나 이름 위를 지나면 `diagram-crossing` 주의를 낸다. PowerPoint에서 도형을 옮긴 뒤 `check --pptx`로 다시 확인할 수 있다. 본문에 들어가지 않거나 아이콘 칸이 아이콘보다 좁으면 `build`가 글자를 줄이지 않고 오류를 낸다. 서브넷 `width`나 묶음 수를 조정하거나 `regions`로 나눠 그린다. 리전 CIDR 겹침, VNet 밖 서브넷, 서브넷끼리 겹침, AzureFirewallSubnet·AzureBastionSubnet /26 미만, GatewaySubnet /27 미만, AGC 서브넷 /24 미만, 없는 id 참조는 오류다.
 
 ## 표현 규칙
 

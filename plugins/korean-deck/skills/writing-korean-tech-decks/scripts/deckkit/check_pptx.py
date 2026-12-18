@@ -5,7 +5,7 @@ from pathlib import Path
 from lxml import etree
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE, PP_PLACEHOLDER
-from pptx.enum.text import MSO_AUTO_SIZE
+from pptx.enum.text import MSO_AUTO_SIZE, PP_ALIGN
 from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 from pptx.oxml.ns import qn
 from pptx.util import Inches, Length, Pt
@@ -344,7 +344,80 @@ def check(pptx_path: Path, deck=None) -> list:
                 overlap_y = min(top + height, other_top + other_height) - max(top, other_top)
                 if overlap_x > MIN_OVERLAP and overlap_y > MIN_OVERLAP:
                     add("error", "overlap", slide_id, field, f"'{other_name}'와 겹칩니다.")
+        for slide_id, field, label in _crossings(slide):
+            add("warn", "diagram-crossing", slide_id, field, f"연결선이 '{label}' 위를 지납니다.",
+                "architecture.yaml에서 서브넷 width·순서나 링크 끝을 바꾸거나, 개요는 flows: cross로")
     return findings
+
+
+def _freeform_points(shape):
+    """Slide-space points (EMU) of a freeform line, or None for other shapes."""
+    path = shape._element.find(f".//{qn('a:custGeom')}/{qn('a:pathLst')}/{qn('a:path')}")
+    if path is None:
+        return None
+    scale_x = shape.width / int(path.get("w")) if int(path.get("w", 0)) else 0
+    scale_y = shape.height / int(path.get("h")) if int(path.get("h", 0)) else 0
+    return [(shape.left + int(point.get("x")) * scale_x, shape.top + int(point.get("y")) * scale_y)
+            for point in path.iter(qn("a:pt"))]
+
+
+def _glyph_box(shape):
+    """Box the text itself covers: a label box is often as wide as its slot, the words only fill the middle."""
+    frame = shape.text_frame
+    widths = []
+    for paragraph in frame.paragraphs:
+        size = next((run.font.size for run in paragraph.runs if run.font.size), None) or Pt(6)
+        widths.append((_width(paragraph.text, size), paragraph.alignment))
+    width = min(shape.width, max(value for value, _ in widths))
+    align = widths[0][1]
+    left = shape.left + ((shape.width - width) / 2 if align == PP_ALIGN.CENTER else 0)
+    return left, shape.top, width, shape.height
+
+
+def _hits(a, b, box, inset=Inches(0.015)):
+    """True when segment a-b runs through the inside of box (Liang-Barsky clipping)."""
+    left, top, width, height = box
+    x0, y0, x1, y1 = left + inset, top + inset, left + width - inset, top + height - inset
+    if x1 <= x0 or y1 <= y0:
+        return False
+    low, high = 0.0, 1.0
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    for p, q in ((-dx, a[0] - x0), (dx, x1 - a[0]), (-dy, a[1] - y0), (dy, y1 - a[1])):
+        if p == 0:
+            if q < 0:
+                return False
+        else:
+            t = q / p
+            if p < 0:
+                low = max(low, t)
+            else:
+                high = min(high, t)
+            if low > high:
+                return False
+    return True
+
+
+def _crossings(slide):
+    """Diagram connectors running over icons or names. Connectors stop just outside the boxes they join, so any
+    icon or name a connector runs through is an unrelated one, whether the engine or a later edit put it there."""
+    lines, things = [], []
+    for shape in slide.shapes:
+        parts = split_name(shape.name)
+        if not parts or not parts[1].startswith("_diagram."):
+            continue
+        points = _freeform_points(shape)
+        if points and len(points) >= 2:
+            lines.append((parts, points))
+        elif shape._element.tag == qn("p:pic"):
+            things.append(((shape.left, shape.top, shape.width, shape.height),
+                           shape._element.nvPicPr.cNvPr.get("descr") or "아이콘"))
+        elif shape.has_text_frame and shape.text_frame.text.strip():
+            things.append((_glyph_box(shape), shape.text_frame.text.replace("\n", " ")))
+    for (slide_id, field), points in lines:
+        for box, label in things:
+            if any(_hits(a, b, box) for a, b in zip(points, points[1:])):
+                yield slide_id, field, label
+                break
 
 
 def _style_size(container, level):

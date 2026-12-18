@@ -2,7 +2,8 @@
 
 The slide points to an architecture file (YAML). Every region gets the same block (subscription > region > resource
 group > VNet > subnets, then PaaS groups), drawn side by side with PowerPoint shapes, official SVG icons and
-orthogonal connectors. Shapes are named `<slide id>:_diagram.<n>` so deck checks skip theme rules and overlaps for them.
+orthogonal connectors. Shapes are named `<slide id>:_diagram.<n>` so deck checks skip the theme's color and size
+rules for them; overlaps are still checked, and `crossings` finds connectors running over unrelated icons or names.
 """
 import io
 import ipaddress
@@ -694,6 +695,8 @@ class Canvas:
             # 256 px tall keeps the rounding of the ratio well inside the deck check's 2 % image-ratio limit.
             io.BytesIO(_png(min(1024, max(1, round(256 * width / height))), 256)), self.emu(cx - width / 2),
             self.emu(y + (size - height) / 2), self.emu(width), self.emu(height)))
+        # Alt text: the service the icon stands for, from the official file name (e.g. "Event Hubs").
+        picture._element.nvPicPr.cNvPr.set("descr", LABEL_RE.sub("", path.stem).replace("-", " "))
         part = self.icons.parts.get(path)
         package = self.slide.part.package
         if part is None or part.package is not package:
