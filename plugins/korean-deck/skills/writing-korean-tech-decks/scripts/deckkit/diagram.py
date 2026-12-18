@@ -212,8 +212,11 @@ def _cluster(raw, where, errors, ids):
                 "entries": entries}
         _register(pool, at, errors, ids)
         pools.append(pool)
+    icon = _texts(raw.get("icon", "aks"), f"{where}.icon", errors)
     cluster = {"kind": "cluster", "name": _texts(raw.get("cluster"), f"{where}.cluster", errors),
-               "icon": _norm(str(raw.get("icon", "aks"))), "id": raw.get("id"), "pools": pools}
+               "icon": _norm(icon) or "aks", "id": raw.get("id"), "pools": pools}
+    if icon and not _norm(icon):  # same rule as icon items
+        errors.append(f"{where}.icon: 영문 아이콘 이름이나 별칭이 필요합니다(예: aks): {icon}")
     _register(cluster, where, errors, ids)
     return cluster
 

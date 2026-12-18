@@ -130,6 +130,10 @@ class DiagramTest(DeckCase):
                                                      items=[{"cluster": "AKS", "pools": None}])]]},
                             "links": [], "routes": [], "egress": None},
             "egress: from, name": {"egress": ["fw"]},
+            "(예: aks)": {"vnet": {"rows": [[dict(ARCHITECTURE["vnet"]["rows"][0][1],
+                                          items=[{"cluster": "AKS", "icon": "쿠버네티스",
+                                                  "pools": [{"pool": "U", "items": [{"icon": "k8s-pod", "name": "P"}]}]}])]]},
+                    "links": [], "routes": [], "egress": None, "collect": []},
             "egress.from": {"egress": {"from": "agc"}},  # first subnet of a row: the path would cross the row
             "egress.from: VNet": {"egress": {}},
             "egress.from: VNet ": {"egress": {"from": ["fw"]}},
