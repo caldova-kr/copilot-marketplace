@@ -56,6 +56,7 @@ python3 -m venv .venv
 ```
 
 1. 흐름은 [deck-patterns.md](references/deck-patterns.md)에서 고르고, 같은 문서의 밀도와 합치기, 근거 보여 주기 기준을 따른다. 결과 보고는 결론과 제안을 먼저 둔다.
+   - 새 기술 세션·저장소 소개·개발자 온보딩은 [기술 세션 구성](references/deck-patterns.md#기술-세션과-저장소-소개)을 따른다. 별도 서식 요청이나 기준 덱이 없으면 `deck.py new`로 만든 원고의 `preset: fluent`를 `preset: session`으로 바꾼다. 글꼴·색·크기는 프리셋을 그대로 쓴다.
 2. 사용자가 기존 덱을 주면 그 톤과 용어를 그대로 따른다. 기존 `.pptx`에서 시작하면 python-pptx로 슬라이드별 텍스트를 읽어 원고 초안을 만들고, 덱 폴더에 복사한 파일을 `deck.py render`로 전체 썸네일로 만들어 자주 쓰인 배치·강조 방식·이미지 위치·여백을 확인한다. 확인한 결과는 `template`·`layouts`·`preset` 선택에 반영한다.
 3. 자료와 이미지는 [images.md](references/images.md)의 순서로 찾는다. Microsoft Learn과 EngHub는 MCP로 조회한다.
 4. 원고를 쓰기 전에 슬라이드마다 보여 줄 핵심 내용과 표현 방식을 정한다. 내용의 성격에 맞는 종류는 [deck-patterns.md](references/deck-patterns.md#내용에-맞는-종류)를 따르고, 모든 내용을 카드나 글머리 기호로 풀지 않는다. 새 덱은 `deck.py new`로 시작한다. 필드와 슬라이드 종류는 [deck-yaml.md](references/deck-yaml.md)를 따른다. TA·아키텍처 문서를 구성도로 옮길 때는 [architecture-diagrams.md](references/architecture-diagrams.md)의 판단 기준을 먼저 확인하고, TA에 없는 구조는 지어내지 않고 묻는다.
