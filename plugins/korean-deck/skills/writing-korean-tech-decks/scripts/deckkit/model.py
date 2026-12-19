@@ -8,6 +8,16 @@ import yaml
 SLIDE_KINDS = ("cover", "section", "points", "cards", "compare", "steps", "image", "table", "code", "diagram")
 LANGUAGES = ("ko", "en")
 ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
+DECK_FIELDS = ("id", "title", "version", "audience", "language", "sharing", "sections", "preset", "template",
+               "style", "layouts", "theme", "sources", "glossary", "slides")
+UNKNOWN = "스킬이 읽지 않는 필드"
+SOURCE_FIELDS = ("title", "url", "license", "group")
+SLIDE_FIELDS = ("id", "kind", "title", "section", "notes", "sources")
+KIND_FIELDS = {
+    "cover": ("subtitle",), "section": (), "points": ("items",), "cards": ("cards",), "compare": ("columns",),
+    "steps": ("steps",), "image": ("image", "caption", "items", "highlights", "own"), "table": ("table",),
+    "code": ("code", "panels", "lang", "items"), "diagram": ("diagram", "regions", "flows"),
+}
 
 
 class DeckError(Exception):
@@ -79,6 +89,13 @@ def _mapping(value, where, errors):
 
 
 
+def _unknown(mapping, allowed, where, errors, skip=()):
+    """Fields the builder never reads would silently vanish from the PPT, so they are rejected."""
+    extra = [str(key) for key in mapping if key not in allowed and key not in skip]
+    if extra:
+        errors.append(f"{where}: {UNKNOWN} {', '.join(extra)} (쓸 수 있는 필드: {', '.join(allowed)})")
+
+
 def _highlights(slide, where, errors):
     """Marks on an image: {box: [x, y, w, h]} as fractions of the image, image index for pairs,
     style box (outline) or underline, and an optional short label such as a number."""
@@ -91,6 +108,7 @@ def _highlights(slide, where, errors):
     for index, item in enumerate(highlights):
         spot = f"{where}.highlights[{index}]"
         item = _mapping(item, spot, errors)
+        _unknown(item, ("image", "box", "style", "label"), spot, errors)
         box, image = item.get("box"), item.get("image", 0)
         if not isinstance(image, int) or isinstance(image, bool) or not 0 <= image < count:
             errors.append(f"{spot}.image: 0부터 {count - 1}까지의 이미지 번호가 필요합니다.")
@@ -118,6 +136,8 @@ def _validate_slide(slide, where, errors):
     if kind not in SLIDE_KINDS:
         errors.append(f"{where}: kind는 {', '.join(SLIDE_KINDS)} 중 하나여야 합니다.")
         return
+    # A subtitle outside the cover gets its own, more specific message below.
+    _unknown(slide, SLIDE_FIELDS + KIND_FIELDS[kind], where, errors, skip=("subtitle",))
     slide["title"] = _text(slide.get("title"), f"{where}.title", errors)
     for key in ("subtitle", "section", "notes", "caption", "lang"):
         if key in slide:
@@ -134,6 +154,7 @@ def _validate_slide(slide, where, errors):
             for index, item in enumerate(items):
                 spot = f"{where}.items[{index}]"
                 if isinstance(item, dict):
+                    _unknown(item, ("term", "text"), spot, errors)
                     item["term"] = _text(item.get("term"), f"{spot}.term", errors)
                     item["text"] = _text(item.get("text"), f"{spot}.text", errors, required=False) or ""
                 else:
@@ -145,6 +166,7 @@ def _validate_slide(slide, where, errors):
         else:
             for index, card in enumerate(cards):
                 card = _mapping(card, f"{where}.cards[{index}]", errors)
+                _unknown(card, ("title", "text", "items"), f"{where}.cards[{index}]", errors)
                 card["title"] = _text(card.get("title"), f"{where}.cards[{index}].title", errors)
                 card["text"] = _text(card.get("text"), f"{where}.cards[{index}].text", errors, required=False) or ""
                 if "items" in card:
@@ -156,6 +178,7 @@ def _validate_slide(slide, where, errors):
         else:
             for index, column in enumerate(columns):
                 column = _mapping(column, f"{where}.columns[{index}]", errors)
+                _unknown(column, ("title", "items"), f"{where}.columns[{index}]", errors)
                 column["title"] = _text(column.get("title"), f"{where}.columns[{index}].title", errors)
                 column["items"] = _texts(column.get("items"), f"{where}.columns[{index}].items", errors)
     elif kind == "steps":
@@ -165,6 +188,7 @@ def _validate_slide(slide, where, errors):
         else:
             for index, step in enumerate(steps):
                 step = _mapping(step, f"{where}.steps[{index}]", errors)
+                _unknown(step, ("title", "text"), f"{where}.steps[{index}]", errors)
                 step["title"] = _text(step.get("title"), f"{where}.steps[{index}].title", errors)
                 step["text"] = _text(step.get("text"), f"{where}.steps[{index}].text", errors, required=False) or ""
     elif kind == "image":
@@ -183,6 +207,7 @@ def _validate_slide(slide, where, errors):
         if not isinstance(table, dict):
             errors.append(f"{where}.table: header와 rows가 필요합니다.")
         else:
+            _unknown(table, ("header", "rows"), f"{where}.table", errors)
             table["header"] = _texts(table.get("header"), f"{where}.table.header", errors)
             rows = table.get("rows")
             if not isinstance(rows, list) or not rows:
@@ -206,6 +231,7 @@ def _validate_slide(slide, where, errors):
         else:
             for index, panel in enumerate(panels):
                 panel = panels[index] = _mapping(panel, f"{where}.panels[{index}]", errors)
+                _unknown(panel, ("title", "code"), f"{where}.panels[{index}]", errors)
                 panel["title"] = _text(panel.get("title"), f"{where}.panels[{index}].title", errors)
                 code = panel.get("code")
                 if not isinstance(code, str) or not code.strip():
@@ -236,6 +262,7 @@ def load_deck(path: Path) -> dict:
     if not isinstance(deck, dict):
         raise DeckError(f"{path}: 최상위는 id, title, slides를 가진 매핑이어야 합니다.")
     errors = []
+    _unknown(deck, DECK_FIELDS, "최상위", errors)
     for key in ("id", "title"):
         deck[key] = _text(deck.get(key), key, errors)
     if deck["id"] and not ID_RE.fullmatch(deck["id"]):
@@ -277,6 +304,7 @@ def load_deck(path: Path) -> dict:
             continue
         # Copy before normalizing: a YAML alias can make a source the very mapping being iterated.
         source = normalized[key] = dict(source)
+        _unknown(source, SOURCE_FIELDS, f"sources.{key}", errors)
         source["title"] = _text(source.get("title"), f"sources.{key}.title", errors)
         source["url"] = _text(source.get("url"), f"sources.{key}.url", errors)
         if source["url"] and not _absolute_url(source["url"]):
@@ -320,6 +348,9 @@ def load_deck(path: Path) -> dict:
             except DeckError as error:
                 errors.extend(f"{where}.diagram: {message}" for message in error.messages)
     if errors:
+        if any(UNKNOWN in message for message in errors):
+            errors.append(f"{UNKNOWN}는 PPT에 나오지 않습니다. 내용은 쓸 수 있는 필드나 노트로 옮기고, 지원하지 않는 기능은 "
+                          "생성된 PPT를 후처리해 만들지 말고 사용자에게 알리세요.")
         raise DeckError([f"{path}: {message}" for message in errors])
     return deck
 

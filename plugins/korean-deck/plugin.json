@@ -1,6 +1,6 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "korean-deck",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "deck.yaml 원고로 한국어 기술 발표 PPT와 편집 가능한 Azure 아키텍처 구성도를 만들고 문체·서식을 검사합니다."
 }
