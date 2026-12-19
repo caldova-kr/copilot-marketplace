@@ -20,12 +20,14 @@ copilot plugin install korean-deck@caldova
 | `fluent` | 흰 배경, 파란색 강조, 띠 표지 | 범용 기술 발표(기본) |
 | `architecture` | 남색 표지·구분 화면, 테두리 있는 둥근 패널 | 서비스 구성·아키텍처 설명 |
 | `executive` | 남색과 골드, 어두운 표지 | 임원 보고·제안 |
-| `session` | 상단 러닝 헤더·하단 남색 띠, 남색 상단 바 카드, 남색 표지 | 기술 세션·워크숍 |
+| `session` | 상단 덱 이름과 섹션명·하단 남색 띠, 남색 표지와 섹션 구분 | 기술 세션·워크숍·저장소 소개 |
 | `report` | 촘촘한 글자 크기, 상단 섹션 태그 | 테스트 결과·운영 보고서 |
 
 ![프리셋별 표지·카드·비교 슬라이드(위에서부터 fluent, architecture, executive, session, report)](docs/presets.png)
 
 예시 원고(`deck.py new`)를 프리셋만 바꿔 만든 결과입니다. 템플릿 레이아웃을 그대로 쓰려면 원고 `layouts`에 종류별 레이아웃 이름을 적습니다(예: `compare: Two Content`, `image: Picture with Caption`).
+
+`이 저장소를 동료 개발자에게 소개하는 PPT를 만들어 줘`처럼 새 기술 세션이나 개발자 온보딩을 요청하면, 별도 서식이나 기준 덱이 없는 경우 스킬이 `session`을 선택합니다. [기술 세션 구성](skills/writing-korean-tech-decks/references/deck-patterns.md#기술-세션과-저장소-소개)에 따라 전체 구조는 넓은 도식으로, 비교는 표로, 대표 구현은 번호로 강조한 코드 캡처로 보여 줍니다. 직접 `deck.py new`를 실행하면 예시 원고는 여전히 `fluent`이므로 `preset: session`으로 바꿔 사용하세요.
 
 회사나 Microsoft 공식 템플릿을 쓰려면 각자 PC의 파일 경로를 원고 `template`에 지정합니다. 공식 템플릿 파일은 이 저장소에 넣지 않습니다.
 
