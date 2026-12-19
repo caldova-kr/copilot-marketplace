@@ -12,6 +12,7 @@ CHECKS = {
     "title-tail": "warn",
     "title-length": "warn",
     "section-thin": "warn",
+    "section-divider": "warn",
     "section-unknown": "warn",
     "section-order": "warn",
     "section-missing": "warn",

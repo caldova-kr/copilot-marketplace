@@ -23,6 +23,7 @@ NOUNS_ENDING_LIKE_VERBS = ("어젠다", "아젠다", "레이다", "판다", "람
 ADJECTIVES = ("좋다", "크다", "작다", "많다", "적다", "같다", "다르다", "빠르다", "느리다", "높다", "낮다", "쉽다", "길다")
 PAREN = re.compile(r"\([^)]*\)|（[^）]*）")
 TITLE_LIMIT = 20  # in Hangul-character widths
+LONG_DECK = 15  # body slides; shorter decks get by with the section name in the header
 
 
 def _title_width(text: str) -> float:
@@ -226,6 +227,23 @@ def check(deck: dict, ruleset: dict, base: Path) -> list:
         if following < 2:
             add("section-thin", slide["id"], "title", "구분할 슬라이드가 2장 미만인 섹션 구분 슬라이드입니다.",
                 "섹션 슬라이드를 지우고 section 필드만 사용")
+
+    if sum(slide["kind"] not in ("cover", "section") for slide in slides) >= LONG_DECK:
+        for index, slide in enumerate(slides):
+            label = slide.get("section")
+            if not label or slide["kind"] in ("cover", "section"):
+                continue
+            previous = slides[index - 1] if index else None
+            if previous and previous["kind"] not in ("section", "cover") and previous.get("section") == label:
+                continue
+            run = 0
+            for later in slides[index:]:
+                if later["kind"] in ("section", "cover") or later.get("section") != label:
+                    break
+                run += 1
+            if run >= 2 and not (previous and previous["kind"] == "section"):
+                add("section-divider", slide["id"], "section", f"긴 덱인데 {label} 섹션 앞에 구분 슬라이드가 없습니다.",
+                    f"이 슬라이드 앞에 kind: section, title: {label} 추가")
 
     for entry in ruleset["glossary"]:
         preferred = entry.get("preferred", "")
