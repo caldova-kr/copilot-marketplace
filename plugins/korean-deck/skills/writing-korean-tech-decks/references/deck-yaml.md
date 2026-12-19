@@ -10,7 +10,7 @@
 | `title` | ✅ | 덱 이름 |
 | `version` | | 기본 `0.1.0`. 이력은 git으로 관리 |
 | `audience` | | 작성 판단용 메모. 슬라이드에 나오지 않음 |
-| `language` | | `slides`, `notes` 각각 `ko` 또는 `en`. 기본 모두 `ko` |
+| `language` | | `slides`와 `notes`만 허용. 값은 각각 `ko` 또는 `en`이며 생략한 항목은 `ko`. `slide`처럼 잘못 쓴 키는 원고 형식 오류 |
 | `sharing` | | `external`(기본) 또는 `internal`. 사내 자료(eng.ms) 출처는 `internal`에서만 허용 |
 | `sections` | | 차례. 슬라이드 `section`은 이 이름만 쓰고 이 순서로 진행 |
 | `preset` | | 디자인 프리셋: `fluent`(기본), `architecture`, `executive`, `report`, `session`. 정의는 [styles](../assets/styles/) |

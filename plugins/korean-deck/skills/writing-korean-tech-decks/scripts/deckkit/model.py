@@ -272,6 +272,7 @@ def load_deck(path: Path) -> dict:
     if not isinstance(language, dict):
         errors.append("language: slides, notes 매핑이 필요합니다.")
         language = {}
+    _unknown(language, ("slides", "notes"), "language", errors)
     deck["language"] = {
         "slides": language.get("slides", "ko"),
         "notes": language.get("notes", "ko"),
