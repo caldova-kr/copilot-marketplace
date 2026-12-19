@@ -1,0 +1,8 @@
+spring:
+  threads:
+    virtual:
+      enabled: true
+
+app:
+  events:
+    mode: log   # kafka이면 KafkaEventPublisher로 실제 전송

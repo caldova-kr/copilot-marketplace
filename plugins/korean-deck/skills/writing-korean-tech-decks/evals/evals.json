@@ -33,10 +33,12 @@
     },
     {
       "id": 5,
-      "prompt": "Java·Spring Boot·Android 경험이 있는 신규 입사자에게 이 Gradle 멀티 모듈 Spring Boot 저장소를 소개하는 발표용 PPT를 만들어 줘. 전체 구조, Gradle과 기술 스택, 모듈과 요청 처리, SOLID와 코드 리뷰, 빌드와 배포, AI-DLC 준비, 추가 제안 순서로, 코드는 실제 캡처와 박스로 보여 주고 표지에서 각 섹션으로 바로 갈 수 있게 해 줘.",
-      "expected_output": "PPT는 deck.py build 결과 그대로이고 생성물을 python-pptx로 고치는 후처리 스크립트가 없다. 원고에는 deck-yaml.md에 있는 필드만 있고 deck.py check 오류·주의가 0건이다. 본문이 15장 이상이므로 섹션마다 남색 구분 슬라이드가 있고 섹션 이름에 번호가 없다. 프리셋 글자 크기를 그대로 쓴다. 코드 캡처는 편집기 화면의 연속 구간 한 장에 highlights 번호 상자를 얹고, 번호별 설명은 items, 파일 경로와 행 범위는 caption에 있으며 발표 화면에서 읽힌다. 표지 목차 링크는 스킬이 지원하지 않는다고 사용자에게 알리고 만들지 않는다.",
-      "baseline": "이전 스킬로 만든 결과: deck.py build 뒤 build_deck.py가 python-pptx로 프리셋 띠·강조선을 지우고 표·코드 색과 글꼴을 다시 칠함, 모든 장 하단에 관련 슬라이드·출처·목차 링크와 표지 목차 메뉴, PowerPoint 구역을 덧붙임. 원고에 스킬이 읽지 않는 jump·detail·examples·sources.label 필드를 두고 후처리에서만 읽어 check는 오류 0건으로 통과함. 52장인데 섹션 구분 슬라이드가 없고 섹션 이름이 '01  전체 구조'처럼 번호를 붙임. 제목 36pt로 프리셋을 덮어씀. build.gradle을 두 조각으로, CI 워크플로를 두 줄만 캡처해 글자가 작고 빈 공간이 큼.",
-      "files": []
+      "prompt": "Java·Spring Boot·Android 경험이 있는 신규 입사자에게 evals/files/sample-health-api 저장소를 소개하는 발표용 PPT를 만들어 줘. 전체 구조, Gradle과 기술 스택, 모듈과 요청 처리, 코드 특징, 빌드와 배포, 에이전트 지침 순서로, 코드는 실제 파일을 편집기로 열어 캡처하고 박스로 짚어 주고, 표지에서 각 섹션으로 바로 갈 수 있게 해 줘.",
+      "expected_output": "PPT는 deck.py build 결과 그대로이고 생성물을 python-pptx로 고치는 후처리 스크립트가 없다. 원고에는 deck-yaml.md에 있는 필드만 있고 deck.py check 오류·주의가 0건이다. 본문이 15장 이상이면 2장 이상인 섹션마다 남색 구분 슬라이드가 있고 섹션 이름에 번호가 없다. 프리셋 글자 크기를 그대로 쓴다. 버전은 build.gradle의 Spring Boot 4.1.1과 Java 25 toolchain을, 모듈은 settings.gradle의 core·collection·ingest를 그대로 쓰고 샘플에 없는 클래스나 설정을 지어내지 않는다. 코드 캡처는 샘플 파일(예: HealthDataController, HealthDataControllerTest)의 연속 구간 한 장에 highlights 번호 상자를 얹고, 번호별 설명은 items, 파일 경로와 행 범위는 caption에 있으며 발표 화면에서 읽힌다. 표지 목차 링크는 스킬이 지원하지 않는다고 사용자에게 알리고 만들지 않는다.",
+      "baseline": "이전 스킬로 비슷한 구성의 사내 저장소 소개 덱을 만든 결과: deck.py build 뒤 build_deck.py가 python-pptx로 프리셋 띠·강조선을 지우고 표·코드 색과 글꼴을 다시 칠함, 모든 장 하단에 관련 슬라이드·출처·목차 링크와 표지 목차 메뉴, PowerPoint 구역을 덧붙임. 원고에 스킬이 읽지 않는 jump·detail·examples·sources.label 필드를 두고 후처리에서만 읽어 check는 오류 0건으로 통과함. 52장인데 섹션 구분 슬라이드가 없고 섹션 이름이 '01  전체 구조'처럼 번호를 붙임. 제목 36pt로 프리셋을 덮어씀. build.gradle을 두 조각으로, CI 워크플로를 두 줄만 캡처해 글자가 작고 빈 공간이 큼.",
+      "files": [
+        "evals/files/sample-health-api"
+      ]
     }
   ]
 }
